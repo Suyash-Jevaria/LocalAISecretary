@@ -1,0 +1,7 @@
+# Research model for this PC: qwen3:14b with every layer on the GPUs (RTX 2060 + GTX 1660).
+# Auto-fit left 20% on the CPU (8 tok/s); all-GPU gives ~22 tok/s. Tested 2026-12-02 with a full prompt:
+# num_ctx 12288 = 14.9 tok/s (fits); 16384 = 1.3 tok/s (spills into shared RAM). Keep RESEARCH_CTX = 12288.
+# Syllabus summaries use plain qwen3:14b (num_ctx 12288 would not fit fully on the GPUs).
+# Rebuild:  ollama create qwen3-14b-gpu -f ollama\Modelfile.research
+FROM qwen3:14b
+PARAMETER num_gpu 99

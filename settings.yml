@@ -1,0 +1,28 @@
+use_default_settings: true
+
+general:
+  instance_name: "Local Secretary Search"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json        # needed so the AI can read results
+
+server:
+  # local-only instance; key just needs to be non-default
+  secret_key: "set-from-SEARXNG_SECRET-in-.env"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+
+ui:
+  default_locale: en
+
+# Academic engines for the Research desk (Crossref and OpenAlex are off by default).
+engines:
+  - name: crossref
+    disabled: false
+  - name: openalex
+    disabled: false

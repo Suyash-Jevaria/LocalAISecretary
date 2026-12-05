@@ -1,0 +1,67 @@
+# Local Secretary: n8n (workflows) + SearXNG (private search) + helper (Telegram, notes, Canvas)
+# Start: start.bat   Stop: stop.bat
+# Ollama runs on Windows itself (not in Docker); containers reach it at host.docker.internal:11434
+
+name: local-secretary
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5679:5678"      # only reachable from this PC (5679: you already run another n8n on 5678)
+    environment:
+      - GENERIC_TIMEZONE=${TIMEZONE}
+      - TZ=${TIMEZONE}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_EDITOR_BASE_URL=http://localhost:5679
+      - N8N_WEBHOOK_URL=http://localhost:5679/
+      - N8N_SECURE_COOKIE=false
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - EXECUTIONS_DATA_SAVE_ON_PROGRESS=true   # lets the helper show live progress steps
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/import/workflows:ro
+      - ./credentials:/import/credentials:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8888/
+      - SEARXNG_SECRET=${SEARXNG_SECRET}   # random key, created in .env by start.bat
+    volumes:
+      - ./searxng:/etc/searxng:rw
+
+  helper:
+    build: ./helper
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    env_file: .env
+    environment:
+      - N8N_CHAT_WEBHOOK=http://n8n:5678/webhook/secretary-chat-v2
+      - CHAT_WORKFLOW_ID=SecChatV2000000001
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - TZ=${TIMEZONE}
+    volumes:
+      - ./data:/data
+      - ../Secretary Library:/library:ro   # your own PDFs/notes for "ask your sources"
+      - ../Secretary Research:/research   # Research desk briefs (Documents\Secretary Research)
+      - ../Secretary Notes:/notes         # voice notes and photo notes (Documents\Secretary Notes)
+      - ./models:/models                  # Whisper speech-to-text model
+      - n8n_data:/n8ndb          # read-only use: live progress steps
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  n8n_data:

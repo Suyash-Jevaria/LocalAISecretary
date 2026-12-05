@@ -1,0 +1,5 @@
+# Fast model for this PC: qwen3.5:9b with every layer on the GPUs (RTX 2060 + GTX 1660).
+# Auto-fit left 2 layers on the CPU (21 tok/s); all-GPU gives ~31 tok/s.
+# Rebuild:  ollama create qwen3.5-9b-gpu -f ollama\Modelfile.fast
+FROM qwen3.5:9b
+PARAMETER num_gpu 99

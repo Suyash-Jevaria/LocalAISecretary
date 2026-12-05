@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secretary</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #2f6f5e; --accent-soft: #e3efea; --me: #2f6f5e; --me-ink: #fff; --bar: #d9d6ce;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --panel: #1f1f1d; --ink: #ecebe7; --muted: #9b9a94; --line: #2f2f2c;
+            --accent: #6fbfa6; --accent-soft: #23332d; --me: #2f6f5e; --me-ink: #fff; --bar: #3a3a36; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
+         height: 100vh; display: grid; grid-template-columns: 1fr 320px; grid-template-rows: auto 1fr; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; }
+  .pill.on { color: var(--accent); border-color: var(--accent); }
+  header .spacer { flex: 1; }
+  button { font: inherit; cursor: pointer; }
+  .ghost { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+  .ghost:hover { color: var(--ink); border-color: var(--muted); }
+
+  main { display: flex; flex-direction: column; min-height: 0; }
+  #chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 78%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--me); color: var(--me-ink); border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .meta { font-size: 11px; opacity: .65; margin-top: 3px; }
+  .empty { margin: auto; color: var(--muted); text-align: center; }
+
+  .progress { align-self: flex-start; width: min(420px, 78%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .progress .top { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .track { height: 8px; background: var(--bar); border-radius: 99px; margin: 8px 0 10px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width .8s ease; }
+  .step { font-size: 13px; color: var(--muted); }
+  .step.now { color: var(--ink); font-weight: 550; }
+  .step.now::after { content: ""; display: inline-block; width: 1em; animation: dots 1.4s steps(4) infinite; overflow: hidden; vertical-align: bottom; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  form { display: flex; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+  #q { flex: 1; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); resize: none; }
+  #q:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .send { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 0 18px; font-weight: 600; }
+  .mic { border-radius: 10px; padding: 0 12px; } .mic.on { color: #fff; background: #c0392b; border-color: #c0392b; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px; }
+  .chip { background: var(--accent-soft); color: var(--accent); border: 0; border-radius: 99px; padding: 4px 11px; font-size: 13px; }
+
+  aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  aside p.hint { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 6px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+  li span { flex: 1; }
+  li button { background: none; border: 0; color: var(--muted); padding: 0 2px; font-size: 14px; }
+  li button:hover { color: var(--ink); }
+  li .none { color: var(--muted); }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; } aside { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Secretary</h1>
+  <span class="pill" id="tg">Telegram</span>
+  <span class="pill" id="cv">Canvas</span>
+  <span class="spacer"></span>
+  <button class="ghost" id="features" title="Everything the secretary can do, with examples">Features</button>
+  <button class="ghost" id="aboutbtn" title="Permanent facts about you, used in every answer">About me</button>
+  <button class="ghost" id="contactsbtn" title="Phone numbers you text a lot">Contacts</button>
+  <button class="ghost" id="privacy" title="Everything the secretary stores, with export and delete">Your data</button>
+  <button class="ghost" id="newchat" title="Clears the recent conversation. Memories and to-dos are kept.">New conversation</button>
+</header>
+
+<main>
+  <div id="chat"></div>
+  <div class="chips">
+    <button class="chip">What's on my calendar today?</button>
+    <button class="chip">Any important unread email?</button>
+    <button class="chip">What's due this week?</button>
+    <button class="chip">What do you remember about me?</button>
+  </div>
+  <form id="f">
+    <textarea id="q" rows="1" placeholder="Ask your secretary…  (start with research: for deep research, quick: to keep it fast)"></textarea>
+    <button type="button" class="ghost mic" id="mic" title="Dictate: click, speak, click again. The words go into the box.">🎤</button>
+    <button type="button" class="ghost mic" id="vnote" title="Voice note: click, talk (even a whole lecture), click again. Saved as organized notes.">🎙 Note</button>
+    <button class="send">Send</button>
+  </form>
+</main>
+
+<aside>
+  <section><h2>About me <span class="hint">(always used)</span></h2>
+    <ul id="about"></ul></section>
+  <section><h2>To-dos</h2><ul id="todos"></ul></section>
+  <section><h2>What I remember about you</h2>
+    <p class="hint">Saved automatically when you mention something lasting. Remove anything with ✕.</p>
+    <ul id="mem"></ul></section>
+  <section><h2>Research briefs</h2>
+    <p class="hint">Ctrl+Alt+R on highlighted text starts one. Click to open the document.</p>
+    <ul id="briefs"></ul></section>
+  <section><h2>Applications</h2>
+    <p class="hint">Say "I applied to …" or "add the Google internship, deadline Jan 5".</p>
+    <ul id="apps"></ul></section>
+  <section><h2>Notes</h2><ul id="notes"></ul></section>
+</aside>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let lastSig = "";
+let stickBottom = true;
+$("#chat").addEventListener("scroll", () => {
+  const c = $("#chat"); stickBottom = c.scrollHeight - c.scrollTop - c.clientHeight < 60;
+});
+
+function list(ul, items, actionLabel, onAction, emptyText) {
+  ul.replaceChildren();
+  if (!items.length) { const li = el("li"); li.append(el("span", "none", emptyText)); ul.append(li); return; }
+  for (const it of items) {
+    const li = el("li");
+    const b = el("button", null, actionLabel); b.title = actionLabel === "✓" ? "Mark done" : "Forget this";
+    b.onclick = () => onAction(it.id);
+    li.append(el("span", null, it.text + (it.due ? ` (due ${it.due})` : "") + (it.until ? ` (until ${it.until})` : "")), b);
+    ul.append(li);
+  }
+}
+
+function simple(ul, items, emptyText) {
+  ul.replaceChildren();
+  if (!items.length) { const li = el("li"); li.append(el("span", "none", emptyText)); ul.append(li); return; }
+  for (const it of items) {
+    const li = el("li"); const span = el("span", null, it.text);
+    if (it.sub) { span.append(el("div", "meta", it.sub)); }
+    if (it.click) { li.style.cursor = "pointer"; li.onclick = it.click; li.title = "Open"; }
+    li.append(span); ul.append(li);
+  }
+}
+
+function fmtTime(s) { const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; }
+
+function render(st) {
+  $("#tg").className = "pill" + (st.connected.telegram ? " on" : "");
+  $("#cv").className = "pill" + (st.connected.canvas ? " on" : "");
+  list($("#todos"), st.todos, "✓", (id) => api(`/notes?action=done&id=${id}`), "Nothing to do 🎉");
+  list($("#mem"), st.memories, "✕", (id) => api(`/notes?action=delete&id=${id}`), "Nothing yet");
+  list($("#notes"), st.notes, "✕", (id) => api(`/notes?action=delete&id=${id}`), "No notes");
+  simple($("#about"), [{ text: st.about ? st.about.split("\n").slice(0, 4).join(" · ") + (st.about.split("\n").length > 4 ? " …" : "")
+      : "Nothing yet. Click to add facts about you that never change.", sub: "Click to edit", click: () => window.open("/about", "_blank", "width=860,height=820") }], "");
+  simple($("#briefs"), (st.briefs || []).map(b => ({ text: b.title + (b.versions > 1 ? ` (v${b.versions})` : ""), sub: b.created.slice(5),
+    click: () => window.open(`/research/doc?id=${b.id}`, "_blank", "width=1000,height=1000") })), "No briefs yet");
+  simple($("#apps"), (st.applications || []).map(a => ({ text: a.org + (a.role ? " - " + a.role : ""),
+    sub: a.status + (a.deadline ? " · due " + a.deadline.slice(5) : "") + (a.next_date ? " · next " + a.next_date.slice(5) : "") })), "No applications");
+
+  const active = st.jobs.filter(j => !j.done);
+  const sig = JSON.stringify([st.conversation.length, st.conversation.at(-1)?.text, active]);
+  if (sig === lastSig) return;
+  lastSig = sig;
+
+  const chat = $("#chat");
+  chat.replaceChildren();
+  if (!st.conversation.length && !active.length)
+    chat.append(el("div", "empty", "Ask me about your calendar, email, Canvas, to-dos, or to research a trip."));
+  for (const m of st.conversation) {
+    const d = el("div", "msg " + (m.role === "user" ? "user" : "assistant"), m.text);
+    d.append(el("div", "meta", `${m.ts.slice(11)}${m.source === "telegram" ? " · Telegram" : ""}`));
+    chat.append(d);
+  }
+  for (const j of active) {
+    const p = el("div", "progress");
+    const top = el("div", "top");
+    top.append(el("span", null, j.route === "research" ? "Researching (big model)" : "Working on it"), el("span", null, fmtTime(j.elapsed)));
+    const track = el("div", "track"); const fill = el("div", "fill"); fill.style.width = (j.pct || 2) + "%"; track.append(fill);
+    p.append(top, track);
+    for (const s of (j.steps || []).filter(s => !s.startsWith("🧠")).slice(-5)) p.append(el("div", "step", "✓ " + s));
+    p.append(el("div", "step now", j.now || "🧠 Thinking"));
+    chat.append(p);
+  }
+  if (stickBottom) chat.scrollTop = chat.scrollHeight;
+}
+
+async function refresh() {
+  try { render(await (await fetch("/api/state")).json()); } catch (e) { /* helper restarting */ }
+}
+async function api(url, body) {
+  await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  lastSig = ""; refresh();
+}
+async function send(text) {
+  text = text.trim(); if (!text) return;
+  $("#q").value = ""; stickBottom = true;
+  await api("/api/chat", { text });
+}
+$("#f").onsubmit = (e) => { e.preventDefault(); send($("#q").value); };
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send($("#q").value); } });
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.textContent));
+$("#newchat").onclick = () => api("/api/chat", { text: "/new" });
+$("#privacy").onclick = () => window.open("/privacy", "_blank", "width=980,height=860");
+$("#features").onclick = () => window.open("/features", "_blank", "width=1080,height=900");
+$("#aboutbtn").onclick = () => window.open("/about", "_blank", "width=860,height=820");
+$("#contactsbtn").onclick = () => window.open("/contacts", "_blank", "width=900,height=760");
+
+// ---- microphone: dictate into the box, or record a voice note (transcribed on this PC by Whisper)
+let rec = null, chunks = [], recMode = null;
+async function toggleRec(mode, btn) {
+  if (rec) { rec.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { alert("The microphone isn't available: " + e.message); return; }
+  chunks = []; recMode = mode;
+  rec = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    btn.textContent = "…"; const blob = new Blob(chunks, { type: "audio/webm" }); rec = null;
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
+    try {
+      const res = await (await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audio: b64, mime: "audio/webm", mode: recMode }) })).json();
+      if (res.error) alert(res.error);
+      else if (recMode === "note") { alert(res.note || "Saved."); lastSig = ""; refresh(); }
+      else { $("#q").value = ($("#q").value + " " + res.text).trim(); $("#q").focus(); }
+    } catch (e) { alert("Couldn't reach the secretary: " + e.message); }
+    btn.textContent = btn.dataset.label; btn.classList.remove("on");
+  };
+  rec.start(); btn.dataset.label = btn.dataset.label || btn.textContent; btn.textContent = "■ Stop"; btn.classList.add("on");
+}
+$("#mic").onclick = () => toggleRec("chat", $("#mic"));
+$("#vnote").onclick = () => toggleRec("note", $("#vnote"));
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

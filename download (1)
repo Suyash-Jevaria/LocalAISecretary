@@ -1,0 +1,21 @@
+# ---- private: never commit ----
+.env
+data/
+credentials/
+selftest-report.md
+*.bak
+*.before*
+
+# ---- generated or downloaded ----
+# made by tools/build_workflows.py (deploy.bat runs it)
+workflows/
+# Whisper speech model, downloaded on first use
+models/
+__pycache__/
+*.pyc
+
+# ---- your own files that live next to the project ----
+Secretary Library/
+Secretary Research/
+Secretary Notes/
+Secretary Backups/
