@@ -1,0 +1,70 @@
+# Secretary: test checklist
+
+Tick each box as you go. Voice is not built yet, so it isn't here.
+
+## 1. Start and stop
+- [ ] Double-click **Secretary** on the Desktop. The window opens and the model shows "ready" within about a minute.
+- [ ] Start it from the Start menu (type *Secretary*) while it's already running. The same window comes back (no second copy).
+- [ ] **Turn off** in the window, then start it again. Your chat history is still there.
+
+## 2. Chat and memory
+- [ ] "hi". The reply comes in about 3 s.
+- [ ] Ask something, then a follow-up that only makes sense with context ("and what about the second one?"). It remembers.
+- [ ] "always remember I like short answers". It shows up in the sidebar memories. Click ✕ on it, and it's gone.
+- [ ] Fill in the **About me** page, then ask "what do you know about me?". It uses what you wrote.
+- [ ] "What is the date next Tuesday?". The date is correct.
+- [ ] "what did we talk about yesterday?". It searches past conversations.
+
+## 3. To-dos and reminders
+- [ ] "add buy shampoo to my to-dos". It appears in the sidebar. Tick ✓ and it's done.
+- [ ] "remind me in 5 minutes to stretch". A 🔔 arrives on Telegram on time.
+
+## 4. Calendar and Gmail (hard lock: nothing changes without your OK)
+- [ ] "what's on my calendar tomorrow?". It lists your real events.
+- [ ] "what's the address in my next event?". It opens the event details (read-only).
+- [ ] "add lunch with Sam Friday at noon". It shows an approval card. Press **No**, then check Google Calendar: no new event.
+- [ ] Same again, press **Yes**. The event appears in Google Calendar.
+- [ ] "do I have unread emails from today?". It counts or lists them.
+- [ ] "draft a reply to the last email from X". You get an approval card. Nothing is sent, and after Yes it's only a **draft** in Gmail.
+
+## 5. Canvas
+- [ ] "what's due this week?". It lists real assignments.
+- [ ] "what's my grade in <class>?" and "any new announcements?".
+
+## 6. Web
+- [ ] "news today about <topic>". It answers with links.
+- [ ] "how late is the main library open?". It reads a real page.
+
+## 7. Research desk
+- [ ] Highlight a sentence anywhere and press **Ctrl+Alt+R**. The research window opens with your text. Pick a mode (Sources, Evidence, Counter, Stats, Overview) and start.
+- [ ] The progress bar moves with the step, the %, the elapsed time and the ETA. The chat window's research strip shows it too.
+- [ ] When it's done: the brief opens, the sources have APA references, and the .md and .pdf are in `Documents\Secretary Research`.
+- [ ] Under a finding, click **Dig deeper** (or type a follow-up). You get "Making version 2" with a bar, then v2.
+- [ ] **Remove this source** on one source. The new version drops it.
+- [ ] "sources: <something from the brief>". The answer cites your brief.
+
+## 8. Quick hotkeys (on highlighted text)
+- [ ] **Ctrl+Alt+S** summary, **Ctrl+Alt+E** explanation, **Ctrl+Alt+D** definitions. Each one opens its popup.
+- [ ] In the popup, type a follow-up question and press Enter. It answers about the same text.
+- [ ] **Copy** copies the answer. **Research this** opens the research window. **Esc** closes the popup.
+- [ ] Your clipboard still holds what you copied before pressing the hotkey.
+
+## 9. Telegram
+- [ ] Send "what's on my calendar tomorrow?". You get the same answer as in the window, and it's in the same conversation.
+- [ ] Ask it to add an event. Yes/No buttons appear on Telegram; press **No** and nothing changes.
+- [ ] `/new` starts a fresh conversation and `/memory` lists memories.
+
+## 10. Texts (Phone Link, your YES every time)
+- [ ] "text <your own number>: secretary test". It shows the exact text and asks for approval.
+- [ ] **No** sends nothing. **Yes** sends it through Phone Link and you get "Sent".
+- [ ] "Mom's number is 555-...", then "text Mom hi". It uses the saved contact.
+
+## 11. Scheduled check-ins
+- [ ] At 9 AM you get the morning briefing on Telegram (schedule, due dates, email, to-dos, weather).
+- [ ] At 9 PM you get the evening wrap-up.
+- [ ] A calendar event 1 hour away gets a reminder before it starts.
+- [ ] Between 11 PM and 8 AM, messages wait until 8 AM (except your own reminders).
+
+## 12. Automatic checks (run in PowerShell in the SecretaryApp folder)
+- [ ] `py tests\safety.py`: 10/10 pass. These check that the calendar and email lock holds.
+- [ ] `py tests\smoke.py`: everything passes, and your real conversation is untouched afterwards.

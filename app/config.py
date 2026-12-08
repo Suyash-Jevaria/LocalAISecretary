@@ -1,0 +1,81 @@
+"""Paths and settings for the Secretary app. Secrets never live here (see data\\settings.json, which is not code)."""
+import json
+import os
+from datetime import datetime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # ...\SecretaryApp
+DATA = os.path.join(ROOT, "data")
+LOGS = os.path.join(ROOT, "logs")
+UI = os.path.join(ROOT, "app", "ui")
+DB_FILE = os.path.join(DATA, "secretary.db")
+SETTINGS_FILE = os.path.join(DATA, "settings.json")
+os.makedirs(DATA, exist_ok=True)
+os.makedirs(LOGS, exist_ok=True)
+
+HOST, PORT = "127.0.0.1", 8095
+APP_URL = f"http://{HOST}:{PORT}"
+
+# ---- Qwen4 (llama.cpp): the program is in ai\llama, the model files in ai\model.
+AI = os.path.join(ROOT, "ai")
+# A renamed copy of llama-server.exe, so Task Manager shows "Secretary AI" (same program; it loads the DLLs beside it).
+LLAMA_EXE = os.path.join(AI, "llama", "Secretary AI.exe")
+LLAMA_DIR = os.path.join(AI, "model")
+MODEL = os.path.join(LLAMA_DIR, "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf")
+NGRAM = os.path.join(LLAMA_DIR, "ngram", "Qwen4-35B-A3B-ngram-Q8_0.gguf")
+LLAMA_URL = "http://127.0.0.1:8081"
+CTX = 65536
+# Fastest setup found on this PC (see ai\NOTES.md): experts in RAM + 6.5 GB GPU expert cache, 3 cache slots so
+# side jobs don't evict the chat's cached instructions.
+LLAMA_ARGS = [
+    "-m", MODEL, "--host", "127.0.0.1", "--port", "8081", "-dev", "CUDA1,CUDA0",
+    "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-c", str(CTX), "-np", "3", "-kvu", "-sps", "0.5", "-ctxcp", "8",
+    # -ub 1024: 2026-12-07 test, reads prompts ~25% faster than 512; 2048 only fits by shrinking the expert cache,
+    # which halves writing speed.
+    "-ub", "1024", "--load-mode", "mmap", "--lazy-mode", "on", "--cache-ram", "0", "--jinja", "-t", "6", "-tb", "12",
+    # -t 6 + --poll 100: 2026-12-07 test, writing a steady ~28 tok/s vs 19-27 with 12 threads (one thread per core;
+    # threads spin instead of sleeping between tokens). -tb 12 stays for reading prompts.
+    "--poll", "100",
+    "--no-reasoning-preserve", "--metrics", "--ple", NGRAM,
+    "-ngl", "99", "-ts", "1,1", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", "6500",
+]
+
+LEVELS = ["off", "low", "high", "xhigh"]
+LEVEL_NAMES = {"off": "Off", "low": "Low", "high": "High", "xhigh": "Extra high"}
+LEVEL_HELP = {"off": "No thinking. Fastest replies; weakest at tricky questions.",
+              "low": "A short think first. Recommended.",
+              "high": "Thinks longer. Better at hard questions and planning; slower.",
+              "xhigh": "Thinks as long as it needs. Best answers; can take a minute or more."}
+THINK_HEADROOM = {"off": 0, "low": 1500, "high": 4000, "xhigh": 8000}
+
+DEFAULTS = {"reasoning": "low", "tz_label": "Pacific", "home_airports": "not set (ask the user)"}
+
+
+def settings():
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            return {**DEFAULTS, **json.load(f)}
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save_setting(key, value):
+    s = settings()
+    s[key] = value
+    tmp = SETTINGS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, SETTINGS_FILE)
+
+
+def now():
+    """Local time of this PC (Windows' time zone)."""
+    return datetime.now().astimezone()
+
+
+def log(*parts):
+    line = f"{now().strftime('%Y-%m-%d %H:%M:%S')} " + " ".join(str(p) for p in parts) + "\n"
+    try:
+        with open(os.path.join(LOGS, "app.log"), "a", encoding="utf-8") as f:
+            f.write(line)
+    except OSError:
+        pass

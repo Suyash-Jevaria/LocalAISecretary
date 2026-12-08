@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Secretary: About me</title>
+<style>
+ :root { --ink:#f2f2f2; --muted:#9a9a9a; --dim:#5a5a5a; --line:#3a3a3a; --mono:"Cascadia Code",Consolas,monospace; }
+ * { box-sizing:border-box; }
+ body { margin:0; padding:28px 32px; font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; color:var(--ink); background:#000; min-height:100vh; }
+ h1 { margin:0 0 6px; font:600 13px/1 var(--mono); letter-spacing:.45em; text-transform:uppercase; }
+ p { color:var(--muted); margin:10px 0 16px; }
+ textarea { width:100%; min-height:440px; font:14px/1.6 var(--mono); padding:14px; border:1px solid var(--line);
+            background:#000; color:var(--ink); outline:none; resize:vertical; }
+ textarea:focus { border-color:var(--ink); }
+ .row { display:flex; gap:12px; align-items:center; margin-top:14px; }
+ button { font:600 11px var(--mono); letter-spacing:.14em; text-transform:uppercase; background:var(--ink); color:#000; border:1px solid var(--ink); padding:10px 22px; cursor:pointer; }
+ #msg { color:var(--ink); font:12px var(--mono); } #n { margin-left:auto; color:var(--dim); font:12px var(--mono); }
+</style></head><body>
+<h1>About me</h1>
+<p>Facts about you that never change. The Secretary reads this before every answer. One fact per line works best.
+You can also say "always remember: ..." in the chat.</p>
+<textarea id="t" spellcheck="true" placeholder="e.g.&#10;I'm a junior at ..., majoring in ...&#10;My sister is ...&#10;I'm vegetarian"></textarea>
+<div class="row"><button id="save">Save</button><span id="msg"></span><span id="n"></span></div>
+<script>
+const t = document.getElementById("t"), n = document.getElementById("n"), msg = document.getElementById("msg");
+t.oninput = () => n.textContent = t.value.length + " / 6000";
+fetch("/api/about").then(r => r.json()).then(d => { t.value = d.text || ""; t.oninput(); });
+document.getElementById("save").onclick = async () => {
+  await fetch("/api/about", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t.value }) });
+  msg.textContent = "✓ saved"; setTimeout(() => msg.textContent = "", 2500);
+};
+</script></body></html>

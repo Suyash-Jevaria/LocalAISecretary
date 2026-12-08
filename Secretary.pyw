@@ -1,0 +1,49 @@
+"""Secretary: one app. Double-click to start (no console window). Starting it again just opens the window.
+Starts the local server and Qwen4, opens the chat window, and keeps running until you press Turn off in the window."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app import config  # noqa: E402
+
+def already_running():
+    try:
+        with urllib.request.urlopen(config.APP_URL + "/api/ping", timeout=2) as r:
+            return json.loads(r.read()).get("app") == "secretary"
+    except Exception:
+        return False
+
+
+def open_window():
+    from app import window
+    window.open_app(config.APP_URL)
+
+
+def main():
+    if already_running():
+        open_window()
+        return
+    from app import agent, hotkeys, llm, research, schedule, server, telegram
+    srv = server.serve()
+    config.log("app started")
+    agent.expire_short_term()
+    threading.Thread(target=llm.start, daemon=True).start()
+    threading.Thread(target=telegram.worker, daemon=True).start()     # chat + approvals from the phone
+    threading.Thread(target=schedule.worker, daemon=True).start()     # reminders, check-ins, Canvas alerts
+    threading.Thread(target=research.worker, daemon=True).start()     # research briefs, one at a time
+    threading.Thread(target=hotkeys.worker, daemon=True).start()      # Ctrl+Alt+S/E/D/R
+    if "--no-window" not in sys.argv:
+        open_window()
+    server.wait_for_quit()
+    config.log("turning off")
+    srv.shutdown()
+    llm.stop()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()
