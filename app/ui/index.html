@@ -50,7 +50,21 @@
  .card pre { white-space:pre-wrap; font:13px/1.5 var(--sans); color:var(--mid); margin:6px 0 10px; max-height:240px; overflow-y:auto; }
  .card .row { display:flex; gap:8px; }
  .card .yes { background:var(--ink); color:#000; border-color:var(--ink); font-weight:600; }
- #google.off { border-color:var(--ink); }
+ #google.off, #canvas.off { border-color:var(--ink); }
+ #cpanel { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:flex-start; justify-content:center; z-index:5; }
+ #cpanel.open { display:flex; }
+ #cpanel .box { margin-top:70px; width:min(520px,92vw); background:#000; border:1px solid var(--ink); padding:18px 20px; }
+ #cpanel .k { font:10px var(--mono); letter-spacing:.26em; color:var(--mid); margin-bottom:6px; }
+ #cpanel .st { font-weight:600; margin-bottom:4px; }
+ #cpanel .sub { font:12px var(--mono); color:var(--dim); margin-bottom:14px; }
+ #cpanel label { display:block; font:10px var(--mono); letter-spacing:.2em; color:var(--mid); margin:12px 0 4px; text-transform:uppercase; }
+ #cpanel input { width:100%; background:#000; color:var(--ink); border:1px solid var(--line2); padding:9px 10px; font:14px var(--sans); outline:none; }
+ #cpanel input:focus { border-color:var(--ink); }
+ #cpanel .help { font-size:12px; color:var(--dim); margin-top:6px; }
+ #cpanel .err { color:#ff8a80; font-size:13px; margin-top:10px; min-height:1em; }
+ #cpanel .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+ #cpanel .yes { background:var(--ink); color:#000; border-color:var(--ink); font-weight:600; }
+ #cpanel .right { margin-left:auto; }
  #rstrip { border-bottom:1px solid var(--line); }
  #rstrip:empty { display:none; }
  .rj { max-width:780px; margin:0 auto; padding:9px 20px; display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px;
@@ -70,6 +84,7 @@
  <span class="logo">SECRETARY</span><span id="status">OFFLINE</span>
  <select id="think" title="How long Qwen4 thinks before answering"></select>
  <button id="google" title="Google Calendar and Gmail">Google</button>
+ <button id="canvas" title="Canvas (read-only)">Canvas</button>
  <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
  <button id="lists" title="To-dos, memory and notes">Lists</button>
  <button id="aboutbtn" title="Permanent facts about you">About</button>
@@ -80,6 +95,19 @@
 <main id="scroll"><div id="chat"></div></main>
 <footer><div id="approvals"></div><form id="f"><textarea id="q" rows="1" placeholder="Ask anything" autofocus></textarea><button id="send">Send</button></form></footer>
 <aside id="drawer"></aside>
+<div id="cpanel"><div class="box">
+ <div class="k">CANVAS · READ-ONLY</div>
+ <div class="st" id="cstat"></div><div class="sub" id="csub"></div>
+ <label for="cbase">School's Canvas address</label>
+ <input id="cbase" placeholder="https://school.instructure.com" autocomplete="off" spellcheck="false">
+ <label for="ctoken">Access token</label>
+ <input id="ctoken" type="password" autocomplete="off" spellcheck="false">
+ <div class="help">Get one in Canvas: Account → Settings → + New Access Token. It's tested with Canvas first, then stored
+  encrypted on this PC, and never shown again. The Secretary only reads Canvas, never changes it.</div>
+ <div class="err" id="cerr"></div>
+ <div class="row"><button class="yes" id="csave">Save &amp; test</button><button id="ccheck">Check now</button>
+  <button id="cdisc">Disconnect</button><button class="right" id="cclose">Close</button></div>
+</div></div>
 <script>
 const $ = id => document.getElementById(id);
 const chat = $("chat"), scroller = $("scroll"), q = $("q");
@@ -190,6 +218,32 @@ function renderGoogle(st) {
   b.textContent = g.connected ? "Google ●" : g.signin === "waiting" ? "Google …" : "Connect Google";
   b.title = g.connected ? "Connected: " + g.email + " (click to disconnect)" : (g.detail || "Connect Google Calendar and Gmail");
 }
+let canvasState = null;
+function renderCanvas(st) {
+  const c = st.canvas, b = $("canvas"); if (!c) return; canvasState = c;
+  b.className = c.connected && c.ok !== false ? "" : "off";
+  b.textContent = !c.connected ? "Connect Canvas" : c.ok === false ? "Canvas !" : c.ok ? "Canvas ●" : "Canvas …";
+  b.title = !c.connected ? "Connect Canvas (read-only)" : c.base.replace("https://", "") + " · " + (c.detail || "checking…");
+  if ($("cpanel").classList.contains("open")) fillCanvas(false);
+}
+function fillCanvas(fresh) {
+  const c = canvasState || {};
+  $("cstat").textContent = !c.connected ? "Not connected" : c.ok === false ? "Problem: " + c.detail : c.ok ? c.detail : "Checking…";
+  $("csub").textContent = c.connected ? c.base + (c.checked ? " · checked " + c.checked.slice(11) : "") : "Add your school's address and a token.";
+  if (fresh) { $("cbase").value = c.base || ""; $("ctoken").value = ""; $("cerr").textContent = ""; }
+  $("ctoken").placeholder = c.connected ? "Leave empty to keep the saved token" : "Paste your token";
+  $("cdisc").style.display = c.connected ? "" : "none"; $("ccheck").style.display = c.connected ? "" : "none";
+}
+async function canvasDo(btn, url, body) {
+  const all = $("cpanel").querySelectorAll("button"); all.forEach(x => x.disabled = true);
+  const old = btn.textContent; btn.textContent = "Working…"; $("cerr").textContent = "";
+  try {
+    const r = await post(url, body);
+    if (!r.ok) $("cerr").textContent = r.error || "Something went wrong";
+    else { canvasState = r.canvas; $("ctoken").value = ""; }
+  } catch (e) { $("cerr").textContent = "The app didn't answer"; }
+  btn.textContent = old; all.forEach(x => x.disabled = false); fillCanvas(false); refresh();
+}
 const fmtS = s => { s = Math.max(0, Math.round(s)); return s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : s + "s"; };
 function renderResearch(st) {   // a live bar for each research brief being made
   const box = $("rstrip"), jobs = st.research || [];
@@ -214,7 +268,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
+  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
   catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; }
 }
 async function post(url, body) {
@@ -270,6 +324,15 @@ $("google").onclick = async () => {
   }
   refresh();
 };
+$("canvas").onclick = () => { fillCanvas(true); $("cpanel").classList.add("open"); ($("cbase").value ? $("ctoken") : $("cbase")).focus(); };
+$("cclose").onclick = () => $("cpanel").classList.remove("open");
+$("cpanel").onclick = e => { if (e.target === $("cpanel")) $("cpanel").classList.remove("open"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("cpanel").classList.remove("open"); });
+$("csave").onclick = () => canvasDo($("csave"), "/api/canvas/connect", { base: $("cbase").value, token: $("ctoken").value });
+$("ctoken").addEventListener("keydown", e => { if (e.key === "Enter") $("csave").click(); });
+$("ccheck").onclick = () => canvasDo($("ccheck"), "/api/canvas/check");
+$("cdisc").onclick = () => { if (confirm("Disconnect Canvas? The saved token is deleted from this PC. You can add it again any time."))
+  canvasDo($("cdisc"), "/api/canvas/disconnect"); };
 $("research").onclick = () => window.open("/research", "_blank", "width=980,height=860");
 $("lists").onclick = () =>$("drawer").classList.toggle("open");
 $("aboutbtn").onclick = () => window.open("/about", "_blank", "width=720,height=720");

@@ -7,7 +7,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent, config, db, google, hotkeys, llm, pages, research, telegram
+from . import agent, canvas, config, db, google, hotkeys, llm, pages, research, telegram
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
@@ -30,6 +30,7 @@ def state():
             "actions": [{"id": a["id"], "summary": a["summary"], "details": a["details"], "kind": a["kind"]}
                         for a in db.waiting_actions()],
             "google": google.status(),
+            "canvas": canvas.status(),
             "research": [r for r in research.jobs(8) if r["status"] in ("queued", "running", "saving")],
             "reasoning": {"level": s["reasoning"], "levels": config.LEVELS, "names": config.LEVEL_NAMES,
                           "help": config.LEVEL_HELP}}
@@ -253,6 +254,16 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/google/disconnect":
             google.disconnect()
             return self._send(200, {"ok": True})
+        if p == "/api/canvas/connect":            # the token is checked with Canvas first, saved encrypted, never sent back
+            try:
+                return self._send(200, {"ok": True, "canvas": canvas.connect(str(body.get("base") or ""),
+                                                                             str(body.get("token") or ""))})
+            except (ValueError, canvas.CanvasError) as e:
+                return self._send(200, {"ok": False, "error": str(e)})
+        if p == "/api/canvas/check":
+            return self._send(200, {"ok": True, "canvas": canvas.check()})
+        if p == "/api/canvas/disconnect":
+            return self._send(200, {"ok": True, "canvas": canvas.disconnect()})
         if p == "/api/new":
             db.new_session()
             return self._send(200, {"ok": True})

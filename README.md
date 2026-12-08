@@ -9,7 +9,7 @@ The AI model runs on your own PC through llama.cpp. Your messages, notes and doc
 |---|---|
 | **Chat** | A desktop chat window plus a Telegram bot, sharing one conversation. It remembers facts you tell it, plus an About me page you write. |
 | **Calendar and Gmail** | Reads your calendar and mail. Adding, changing or deleting events, and Gmail send, drafts, archive, trash and mark read, all wait for your Approve click (a hard lock in code). Before you approve an email, you see exactly who it goes to, the subject and the full text. |
-| **Canvas** | Due dates, announcements, grades and syllabus summaries (read-only). |
+| **Canvas** | Due dates, announcements, grades and syllabus summaries (read-only). Connect or check it with the **Canvas** button. |
 | **To-dos and reminders** | Reminders go to Telegram. Check-ins at 9 AM and 9 PM. Event reminders before each event. Quiet hours 11 PM–8 AM. |
 | **Web** | Searches the web and reads pages. If DuckDuckGo blocks it, it falls back to a headless Firefox. It never gets around CAPTCHAs. |
 | **Research desk** | Highlight text and press **Ctrl+Alt+R**. It runs a background brief with sources, quotes and APA references (Markdown + PDF), with a progress bar and follow-up versions. |
@@ -32,9 +32,11 @@ The AI model runs on your own PC through llama.cpp. Your messages, notes and doc
 
 **Keys** are stored in an encrypted vault (`data\vault.bin`, Windows DPAPI: only your Windows account can open it). They never go in a file in this folder.
 - **Google:** connect from the app and sign in. You need your own OAuth client.
-- **Telegram and Canvas:** add them once from PowerShell in this folder:
+- **Canvas:** press **Canvas** in the window, enter your school's Canvas address and an access token
+  (Canvas → Account → Settings → + New Access Token), then **Save & test**. A token is saved only if Canvas accepts it.
+- **Telegram:** add it once from PowerShell in this folder:
   ```powershell
-  py -I -c "import sys; sys.path.insert(0,'.'); from app import vault; vault.put('telegram', {'token': 'BOT_TOKEN', 'chat': 'YOUR_CHAT_ID'}); vault.put('canvas', {'base': 'https://school.instructure.com', 'token': 'CANVAS_TOKEN'})"
+  py -I -c "import sys; sys.path.insert(0,'.'); from app import vault; vault.put('telegram', {'token': 'BOT_TOKEN', 'chat': 'YOUR_CHAT_ID'})"
   ```
 
 ## Safety rules (in code, not in the prompt)

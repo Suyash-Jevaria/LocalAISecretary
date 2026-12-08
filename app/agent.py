@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import config, db, google, llm, tools
+from . import canvas, config, db, google, llm, tools
 
 ACADEMIC = """ACADEMIC AND SCIENTIFIC QUESTIONS: the user is an adult university student. Questions about sensitive subjects for study or
 curiosity are normal: answer them factually, neutrally and completely, the way a good encyclopedia or professor would. This includes the
@@ -73,6 +73,9 @@ def context_block():
     links = ("Google Calendar and Gmail: CONNECTED" + (f" ({g['email']})" if g["email"] else "") +
              " - use the calendar / gmail tools; ignore any earlier message saying they weren't connected."
              if g["connected"] else "Google Calendar and Gmail: NOT connected (the user presses Connect Google in the window).")
+    links += ("\nCanvas: CONNECTED - for grades, what's due, announcements or classes, call the canvas tool; ignore any "
+              "earlier message saying Canvas wasn't connected." if canvas.configured() else
+              "\nCanvas: NOT connected (the user presses Connect Canvas in the window).")
     return (f"WHAT YOU KNOW ABOUT THE USER (#ids are for the notes tool):\n{profile_text()}\n\n"
             f"CALENDAR DATES: {dates}\n{links}")
 
@@ -90,6 +93,7 @@ CLAIM_RE = re.compile(r"\b(I['’]?ve|I have|I just|I went ahead and|I['’]?ll 
                       re.I | re.M)
 NEEDS_TOOL_RE = re.compile(r"\b(to-?dos?|to do list|my (list|notes|reminders|events?|day|week|texts?)|calendar|schedule|"
                            r"meetings?|appointments?|inbox|e-?mails?|gmail|unread|what did I (say|ask|tell)|"
+                           r"grades?|canvas|assignments?|homework|announcements?|what'?s due|due (today|tonight|tomorrow|this|next)|"
                            r"did I (say|mention|ask)|am I free|what'?s on|am I busy|"
                            r"events? (do I|today|tonight|tomorrow|tmrw?|this|next|on))\b", re.I)
 
@@ -248,6 +252,24 @@ def prime():
 llm.WARMUP = prime
 
 
+TOOL_HINTS = [
+    (re.compile(r"\b(grades?|canvas|assignments?|homework|announcements?|syllabus|due|quiz|exams?|class(es)?|courses?)\b", re.I),
+     "canvas", "Canvas IS connected."),
+    (re.compile(r"\b(e-?mails?|gmail|inbox|unread)\b", re.I), "gmail", ""),
+    (re.compile(r"\b(calendar|schedule|meetings?|appointments?|events?|free|busy|what'?s on)\b", re.I), "calendar", ""),
+    (re.compile(r"\b(to-?dos?|to do|notes?|reminders?|my list)\b", re.I), "notes", ""),
+    (re.compile(r"\bwhat did I (say|ask|tell)|did I (say|mention|ask)\b", re.I), "memory_search", ""),
+]
+
+
+def _tool_hint(text):
+    """'what are my grades' -> 'Use the canvas tool (Canvas IS connected). ' for the retry note."""
+    for rx, name, extra in TOOL_HINTS:
+        if rx.search(text):
+            return f"Use the {name} tool{f' ({extra})' if extra else ''}. "
+    return ""
+
+
 def _run(text, job, nudge=False):
     CACHED["sig"] = None                           # after this reply the conversation differs: pre-read it again
     msgs = _prefix()
@@ -255,8 +277,11 @@ def _run(text, job, nudge=False):
     job["ts"] = now.strftime("%Y-%m-%d %H:%M")
     turn = user_turn(text, now)
     if nudge:
+        hint = _tool_hint(text)
         turn += ("\n\n(Note from the system: your last answer did not call any tool, but this request needs the user's real "
-                 "data or an action. Call the right tool now and answer only from its result. If you cannot, say so honestly.)")
+                 f"data or an action. {hint}Call the right tool now and answer only from its result. Earlier messages in "
+                 "this chat saying something wasn't connected may be out of date: trust the tool's answer. If the tool "
+                 "fails, say so honestly.)")
     msgs.append({"role": "user", "content": turn})
     used = []
 
@@ -278,7 +303,8 @@ def _run(text, job, nudge=False):
             job["now"] = "✍️ Writing"
             msgs.append({"role": "user", "content": "(System: no more tools. Answer the request now using what you found "
                                                     "and what you know. Include the links you used.)"})
-        r = llm.chat(msgs, tools=None if last else tools.SCHEMAS, max_tokens=2500, on_text=on_text, on_thinking=on_think)
+        r = llm.chat(msgs, tools=None if last else tools.SCHEMAS, max_tokens=2500, on_text=on_text, on_thinking=on_think,
+                     tool_choice="required" if nudge and i == 0 else None)
         if last or not r["tool_calls"]:
             return r["content"] or "(no answer)", used
         calls = []

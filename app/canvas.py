@@ -4,6 +4,7 @@ import html
 import io
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +25,86 @@ def _cfg():
 def configured():
     c = _cfg()
     return bool(c.get("base") and c.get("token"))
+
+
+# ---------------------------------------------------------------- connection (the Canvas button in the window)
+# The last check's result. Checked once at start, after a new key is saved, and on "Check now"; never on every poll.
+STATUS = {"ok": None, "detail": "", "courses": 0, "checked": None}
+_checking = threading.Lock()
+
+
+def _normal_base(base):
+    """'school.instructure.com/courses/1' -> 'https://school.instructure.com'. Only https Canvas addresses."""
+    b = (base or "").strip()
+    if not re.match(r"^https?://", b, re.I):
+        b = "https://" + b
+    u = urllib.parse.urlparse(b)
+    host = (u.hostname or "").lower()
+    if u.scheme.lower() != "https" or not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host):
+        raise ValueError("That doesn't look like a Canvas address, e.g. https://school.instructure.com")
+    return "https://" + host + (f":{u.port}" if u.port else "")
+
+
+def _probe(base, token):
+    """Reads your Canvas profile and active courses with this address + token. Returns (name, course count)."""
+    def one(path):
+        req = urllib.request.Request(f"{base}/api/v1/{path}", headers={"Authorization": f"Bearer {token}",
+                                                                       "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read() or b"null")
+        except urllib.error.HTTPError as e:
+            raise CanvasError("Canvas refused the token (wrong, expired or deleted)" if e.code in (401, 403)
+                              else f"Canvas answered with error {e.code}") from None
+        except (urllib.error.URLError, OSError) as e:
+            raise CanvasError(f"Couldn't reach {base} ({getattr(e, 'reason', e)})") from None
+    me = one("users/self/profile")
+    if not isinstance(me, dict) or not me.get("id"):
+        raise CanvasError("That address answered, but not like Canvas")
+    courses = one("courses?enrollment_state=active&per_page=100")
+    return me.get("short_name") or me.get("name") or "", len(courses) if isinstance(courses, list) else 0
+
+
+def check():
+    """Tests the saved key (read-only) and stores the result in STATUS."""
+    with _checking:
+        c = _cfg()
+        if not configured():
+            STATUS.update(ok=None, detail="Not connected", courses=0)
+        else:
+            try:
+                _name, n = _probe(c["base"], c["token"])
+                STATUS.update(ok=True, detail=f"Connected · {n} active course{'s' if n != 1 else ''}", courses=n)
+            except CanvasError as e:
+                STATUS.update(ok=False, detail=str(e), courses=0)
+        STATUS["checked"] = config.now().strftime("%Y-%m-%d %H:%M")
+    return status()
+
+
+def status():
+    if STATUS["checked"] is None and not _checking.locked():
+        threading.Thread(target=check, daemon=True).start()
+    c = _cfg()
+    return {"connected": configured(), "base": c.get("base", ""), **STATUS}
+
+
+def connect(base, token):
+    """Saves a new Canvas address and/or token, but only after Canvas accepts it. An empty token keeps the saved one."""
+    base = _normal_base(base)
+    token = (token or "").strip() or _cfg().get("token", "")
+    if not token:
+        raise ValueError("Paste your Canvas access token")
+    _probe(base, token)                                  # raises CanvasError if Canvas says no: nothing is saved
+    vault.put("canvas", {"base": base, "token": token})
+    config.log("canvas: saved a new connection for", base)
+    return check()
+
+
+def disconnect():
+    vault.put("canvas", None)
+    STATUS.update(ok=None, detail="Not connected", courses=0, checked=config.now().strftime("%Y-%m-%d %H:%M"))
+    config.log("canvas: disconnected")
+    return status()
 
 
 def get(path, params=None, all_pages=True):

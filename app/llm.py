@@ -178,7 +178,7 @@ def _abort(resp):
 
 
 def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, temperature=None, purpose="chat",
-         on_text=None, on_thinking=None):
+         on_text=None, on_thinking=None, tool_choice=None):
     """One model call. Returns {"content", "tool_calls" [(name, args_dict)], "finish", "timings"}.
     on_text / on_thinking get streamed pieces (for the live reply in the window).
     purpose="chat" has priority: background calls wait for it, and are stopped (Preempted) if one starts."""
@@ -188,25 +188,30 @@ def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, tem
     if background:
         while chat_active():
             time.sleep(0.3)
-        return _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, True)
+        return _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, True,
+                     tool_choice)
     with _chat_count_lock:
         _chat_active[0] += 1
         live = list(_background)
     for resp in live:            # stop background work right now, even mid-way through reading a long prompt
         _abort(resp)
     try:
-        return _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, False)
+        return _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, False,
+                     tool_choice)
     finally:
         with _chat_count_lock:
             _chat_active[0] -= 1
 
 
-def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, background):
+def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, background,
+          tool_choice=None):
     level = level or config.settings().get("reasoning", "low")
     body = {"messages": messages, "stream": True, "stream_options": {"include_usage": True}, "cache_prompt": True,
             "reasoning_effort": level, "id_slot": SLOTS.get(purpose, OTHER_SLOT)}
     if tools:
         body["tools"] = tools
+        if tool_choice:
+            body["tool_choice"] = tool_choice          # "required": the model must call a tool this round
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     if temperature is not None:

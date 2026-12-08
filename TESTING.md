@@ -29,6 +29,8 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] "email <your own address>: secretary test". The card shows the To, Subject and full text. **No** sends nothing; **Yes** sends it and it arrives.
 
 ## 5. Canvas
+- [ ] The **Canvas** button shows "Canvas ●". Click it: the panel says "Connected · N active courses". **Check now** refreshes it.
+- [ ] In the panel, paste a wrong token and press **Save & test**. It's refused, and Canvas still works afterwards.
 - [ ] "what's due this week?". It lists real assignments.
 - [ ] "what's my grade in <class>?" and "any new announcements?".
 
