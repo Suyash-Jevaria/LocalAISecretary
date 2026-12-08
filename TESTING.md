@@ -25,7 +25,8 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] "add lunch with Sam Friday at noon". It shows an approval card. Press **No**, then check Google Calendar: no new event.
 - [ ] Same again, press **Yes**. The event appears in Google Calendar.
 - [ ] "do I have unread emails from today?". It counts or lists them.
-- [ ] "draft a reply to the last email from X". You get an approval card. Nothing is sent, and after Yes it's only a **draft** in Gmail.
+- [ ] "draft a reply to the last email from X". You get an approval card. After Yes it's only a **draft** in Gmail.
+- [ ] "email <your own address>: secretary test". The card shows the To, Subject and full text. **No** sends nothing; **Yes** sends it and it arrives.
 
 ## 5. Canvas
 - [ ] "what's due this week?". It lists real assignments.

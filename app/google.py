@@ -232,10 +232,6 @@ class approved:
 
 
 def api(method, url, params=None, body=None):
-    path = url.split("?")[0].rstrip("/")
-    if path.startswith(GMAIL) and path.endswith("/send"):          # drafts only: no email is ever sent, approved or not
-        config.log("BLOCKED an email send (this app never sends email)")
-        raise Blocked("Blocked: this app only writes Gmail drafts. You send email yourself from Gmail.")
     if method.upper() != "GET":
         aid = getattr(_guard, "aid", None)
         if not aid:
@@ -478,6 +474,13 @@ def save_draft(raw, thread=None):
     if thread:
         m["threadId"] = thread
     return {"draft_id": api("POST", GMAIL + "/drafts", body={"message": m}).get("id")}
+
+
+def send_mail(raw, thread=None):
+    body = {"raw": raw}
+    if thread:
+        body["threadId"] = thread
+    return {"sent_id": api("POST", GMAIL + "/messages/send", body=body).get("id")}
 
 
 def modify_mail(mid, add=(), remove=()):

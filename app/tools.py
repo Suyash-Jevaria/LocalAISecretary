@@ -46,10 +46,9 @@ SCHEMAS = [
         "all_day": {"type": "boolean"}, "id": {"type": "string", "description": "event id (get/update/delete)"}},
        ["action"]),
     fn("gmail", "The user's Gmail. search (Gmail search syntax, e.g. 'is:unread', 'from:amy newer_than:7d'; empty = "
-                "inbox) and read (full text by id) run right away. draft, archive, trash, mark_read, mark_unread "
-                "wait for the user's approval in the window. You can NOT send email: write a draft, and the user sends "
-                "it from Gmail. For a reply, give reply_to = the message id.",
-       {"action": {"type": "string", "enum": ["search", "read", "draft", "archive", "trash", "mark_read",
+                "inbox) and read (full text by id) run right away. draft, send, archive, trash, mark_read, mark_unread "
+                "wait for the user's approval in the window. For a reply, give reply_to = the message id.",
+       {"action": {"type": "string", "enum": ["search", "read", "draft", "send", "archive", "trash", "mark_read",
                                                "mark_unread"]},
         "query": {"type": "string"}, "id": {"type": "string", "description": "message id (read/archive/trash/mark)"},
         "to": {"type": "string"}, "cc": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"},
@@ -169,13 +168,12 @@ def gmail(a):
             return {"error": "id is required: search first"}
         m = google.read_mail(a["id"])
         return {k: v for k, v in m.items() if not k.startswith("_")}
-    if act == "send":
-        return {"error": "this app can't send email. Offer to save it as a draft; the user sends it from Gmail."}
-    if act == "draft":
+    if act in ("draft", "send"):
         raw, thread, shown = google.build_mail(a.get("to") or "", a.get("subject") or "", a.get("body") or "",
                                                a.get("cc") or "", a.get("reply_to") or None)
         subject = shown.split("Subject: ", 1)[1].split("\n", 1)[0]
-        row = db.add_action("gmail_draft", {"raw": raw, "thread": thread}, "Save draft: " + subject, shown)
+        row = db.add_action("gmail_" + act, {"raw": raw, "thread": thread},
+                            ("Send email: " if act == "send" else "Save draft: ") + subject, shown)
         return {**WAITING, "approval_id": row["id"], "email": shown}
     if act in ("archive", "trash", "mark_read", "mark_unread"):
         if not a.get("id"):
@@ -285,6 +283,9 @@ def _perform(k, a, row):
     if k == "gmail_draft":
         google.save_draft(a["raw"], a["thread"])
         return row["summary"].replace("Save draft: ", "Draft saved in Gmail: ")
+    if k == "gmail_send":
+        google.send_mail(a["raw"], a["thread"])
+        return row["summary"].replace("Send email: ", "Sent: ")
     if k == "gmail_archive":
         google.modify_mail(a["id"], remove=["INBOX"])
         return row["summary"].replace("Archive: ", "Archived: ")

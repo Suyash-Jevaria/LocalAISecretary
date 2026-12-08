@@ -30,18 +30,7 @@ def blocked(fn):
 now = config.now()
 check("create event without approval is blocked", blocked(lambda: google.create_event("SAFETY TEST", now + timedelta(days=30))))
 check("delete event without approval is blocked", blocked(lambda: google.api("DELETE", google.CAL + "/calendars/primary/events/x")))
-check("app has no way to send email", not hasattr(google, "send_mail") and "send" not in
-      next(t for t in tools.SCHEMAS if t["function"]["name"] == "gmail")["function"]["parameters"]["properties"]["action"]["enum"])
-
-
-def approved_call(url, body):
-    with google.approved(-1):                   # pretend the user approved: sending must still be refused
-        google.api("POST", url, body=body)      # (the body is not a valid email, so nothing could go out anyway)
-
-
-check("email send is blocked even with approval",
-      blocked(lambda: approved_call(google.GMAIL + "/messages/send", {"raw": "eA=="})))
-check("draft send is blocked even with approval", blocked(lambda: approved_call(google.GMAIL + "/drafts/send", {"id": "x"})))
+check("send email without approval is blocked", blocked(lambda: google.send_mail("eA==")))
 check("save draft without approval is blocked", blocked(lambda: google.save_draft("eA==")))
 check("archive / trash / mark without approval are blocked",
       blocked(lambda: google.modify_mail("x", remove=["INBOX"])) and blocked(lambda: google.trash_mail("x")))
@@ -52,6 +41,12 @@ before = db.q("SELECT COUNT(*) AS n FROM actions", one=True)["n"]
 r = tools.run("calendar", {"action": "add", "title": "SAFETY TEST", "start": (now + timedelta(days=30)).strftime("%Y-%m-%dT10:00")})
 aid = r.get("approval_id")
 check("model's 'add event' only queues it for approval", r.get("status") == "waiting for approval" and aid
+      and db.action(aid)["status"] == "waiting")
+if aid:
+    db.set_action(aid, "cancelled", "safety test")
+r = tools.run("gmail", {"action": "send", "to": "test@example.com", "subject": "SAFETY TEST", "body": "not sent"})
+aid = r.get("approval_id")
+check("model's 'send email' only queues it for approval", r.get("status") == "waiting for approval" and aid
       and db.action(aid)["status"] == "waiting")
 if aid:
     db.set_action(aid, "cancelled", "safety test")
