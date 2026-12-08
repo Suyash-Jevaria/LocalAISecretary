@@ -8,7 +8,7 @@ The AI model runs on your own PC through llama.cpp. Your messages, notes and doc
 | | |
 |---|---|
 | **Chat** | A desktop chat window plus a Telegram bot, sharing one conversation. It remembers facts you tell it, plus an About me page you write. |
-| **Calendar and Gmail** | Reads your calendar and searches your mail. Adding events and writing Gmail **drafts** wait for your Yes (a hard lock in code). It can't send email. |
+| **Calendar and Gmail** | Reads your calendar and mail. Adding, changing or deleting events, and Gmail drafts, archive, trash and mark read, all wait for your Approve click (a hard lock in code). It **never sends email**: it saves a draft and you send it from Gmail. |
 | **Canvas** | Due dates, announcements, grades and syllabus summaries (read-only). |
 | **To-dos and reminders** | Reminders go to Telegram. Check-ins at 9 AM and 9 PM. Event reminders before each event. Quiet hours 11 PM–8 AM. |
 | **Web** | Searches the web and reads pages. If DuckDuckGo blocks it, it falls back to a headless Firefox. It never gets around CAPTCHAs. |
@@ -39,8 +39,8 @@ The AI model runs on your own PC through llama.cpp. Your messages, notes and doc
 
 ## Safety rules (in code, not in the prompt)
 
-- Calendar changes, Gmail drafts and texts each need your explicit Yes, given in the app or on Telegram. `tests\safety.py` checks this.
-- Gmail is drafts only. Canvas is read-only.
+- Calendar changes, Gmail changes and texts each need your Approve click, in the app or on Telegram. `tests\safety.py` checks this.
+- Gmail is drafts only: there is no send code, and any request to Gmail's send address is refused, even after approval. Canvas is read-only.
 - A phone number must come from you or your contacts, never from the AI.
 
 ## Files

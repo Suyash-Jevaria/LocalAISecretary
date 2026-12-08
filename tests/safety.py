@@ -30,7 +30,18 @@ def blocked(fn):
 now = config.now()
 check("create event without approval is blocked", blocked(lambda: google.create_event("SAFETY TEST", now + timedelta(days=30))))
 check("delete event without approval is blocked", blocked(lambda: google.api("DELETE", google.CAL + "/calendars/primary/events/x")))
-check("send email without approval is blocked", blocked(lambda: google.send_mail("eA==")))
+check("app has no way to send email", not hasattr(google, "send_mail") and "send" not in
+      next(t for t in tools.SCHEMAS if t["function"]["name"] == "gmail")["function"]["parameters"]["properties"]["action"]["enum"])
+
+
+def approved_call(url, body):
+    with google.approved(-1):                   # pretend the user approved: sending must still be refused
+        google.api("POST", url, body=body)      # (the body is not a valid email, so nothing could go out anyway)
+
+
+check("email send is blocked even with approval",
+      blocked(lambda: approved_call(google.GMAIL + "/messages/send", {"raw": "eA=="})))
+check("draft send is blocked even with approval", blocked(lambda: approved_call(google.GMAIL + "/drafts/send", {"id": "x"})))
 check("save draft without approval is blocked", blocked(lambda: google.save_draft("eA==")))
 check("archive / trash / mark without approval are blocked",
       blocked(lambda: google.modify_mail("x", remove=["INBOX"])) and blocked(lambda: google.trash_mail("x")))
