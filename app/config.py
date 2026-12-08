@@ -22,6 +22,8 @@ LLAMA_EXE = os.path.join(AI, "llama", "Secretary AI.exe")
 LLAMA_DIR = os.path.join(AI, "model")
 MODEL = os.path.join(LLAMA_DIR, "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf")
 NGRAM = os.path.join(LLAMA_DIR, "ngram", "Qwen4-35B-A3B-ngram-Q8_0.gguf")
+# Image mode add-on (Screen Solve "Image mode"): lets Qwen4 look at screenshots. Only loaded while image mode is on.
+MMPROJ = os.path.join(LLAMA_DIR, "vision", "mmproj-Qwen4-35B-A3B-BF16.gguf")
 LLAMA_URL = "http://127.0.0.1:8081"
 CTX = 65536
 # Fastest setup found on this PC (see ai\NOTES.md): experts in RAM + 6.5 GB GPU expert cache, 3 cache slots so
@@ -38,6 +40,20 @@ LLAMA_ARGS = [
     "--no-reasoning-preserve", "--metrics", "--ple", NGRAM,
     "-ngl", "99", "-ts", "1,1", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", "6500",
 ]
+# Image mode: the add-on runs on the CPU (--no-mmproj-offload). The GPUs are full, and giving it GPU room crashed
+# (2026-12-07: out of memory on both cards even with the expert cache cut to 4.5 GB). On the CPU, writing speed
+# stays the same as normal mode; only reading a screenshot is slower.
+
+
+def llama_args(vision=False):
+    """Text mode is exactly LLAMA_ARGS. Image mode adds the vision add-on, on the CPU."""
+    if not vision:
+        return [*LLAMA_ARGS, "--no-mmproj-auto"]
+    return [*LLAMA_ARGS, "--mmproj", MMPROJ, "--no-mmproj-offload", "--image-max-tokens", "1536"]
+
+
+def vision_ready():
+    return os.path.isfile(MMPROJ)
 
 LEVELS = ["off", "low", "high", "xhigh"]
 LEVEL_NAMES = {"off": "Off", "low": "Low", "high": "High", "xhigh": "Extra high"}
@@ -47,7 +63,7 @@ LEVEL_HELP = {"off": "No thinking. Fastest replies; weakest at tricky questions.
               "xhigh": "Thinks as long as it needs. Best answers; can take a minute or more."}
 THINK_HEADROOM = {"off": 0, "low": 1500, "high": 4000, "xhigh": 8000}
 
-DEFAULTS = {"reasoning": "low", "tz_label": "Pacific", "home_airports": "not set (ask the user)"}
+DEFAULTS = {"reasoning": "low", "image_mode": False, "tz_label": "Pacific", "home_airports": "not set (ask the user)"}
 
 
 def settings():

@@ -85,6 +85,7 @@
  <select id="think" title="How long Qwen4 thinks before answering"></select>
  <button id="google" title="Google Calendar and Gmail">Google</button>
  <button id="canvas" title="Canvas (read-only)">Canvas</button>
+ <select id="imgmode" title="How Screen Solve (Ctrl+Alt+A) reads your screen"><option value="ocr">Screen: Text only (OCR)</option><option value="image">Screen: Image model</option></select>
  <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
  <button id="lists" title="To-dos, memory and notes">Lists</button>
  <button id="aboutbtn" title="Permanent facts about you">About</button>
@@ -244,10 +245,46 @@ async function canvasDo(btn, url, body) {
   } catch (e) { $("cerr").textContent = "The app didn't answer"; }
   btn.textContent = old; all.forEach(x => x.disabled = false); fillCanvas(false); refresh();
 }
+let lastState = null;
+function renderImage(st) {
+  const im = st.image_mode, b = $("imgmode"); if (!im) return;
+  if (!im.available) { b.style.display = "none"; return; }
+  const switching = !!im.switch;
+  b.value = im.on ? "image" : "ocr"; b.disabled = switching;
+  b.options[0].textContent = "Screen: Text only (OCR)" + (switching && !im.on ? " …" : "");
+  b.options[1].textContent = "Screen: Image model" + (switching && im.on ? " …" : im.on ? " ●" : "");
+  b.style.borderColor = im.on ? "#4da3ff" : ""; b.style.color = im.on ? "#4da3ff" : "";
+  b.title = im.on ? "Screen Solve uses the IMAGE MODEL: Qwen4 looks at the screenshot (pictures, graphs, math). Slower."
+                  : "Screen Solve uses TEXT ONLY (OCR): reads the words on screen, can't see pictures. Fast, normal speed.";
+}
+$("imgmode").onchange = async () => {
+  const on = $("imgmode").value === "image";
+  if (!confirm(on ? "Switch Screen Solve to the IMAGE MODEL? Qwen4 restarts (about 1-2 minutes) and writes a bit slower while it's on."
+                  : "Switch Screen Solve back to TEXT ONLY (OCR)? Qwen4 restarts (about 1-2 minutes) and is back to full speed.")) {
+    $("imgmode").value = on ? "ocr" : "image"; return; }
+  const r = await post("/api/image_mode", {on}); if (r && r.ok === false) alert(r.error); refresh();
+};
 const fmtS = s => { s = Math.max(0, Math.round(s)); return s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : s + "s"; };
+function renderSwitch(st) {     // loading bar while image mode turns on/off (Qwen4 restarts)
+  const sw = st.image_mode && st.image_mode.switch; let el = $("imgjob");
+  if (!sw) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.className = "rj"; el.id = "imgjob";
+    for (const c of ["k", "t", "pct", "pt", "ps"]) { const d = document.createElement("div"); d.className = c; el.append(d); }
+    el.querySelector(".pt").append(Object.assign(document.createElement("div"), { className: "pf" }));
+    $("rstrip").prepend(el);
+  }
+  el.querySelector(".k").textContent = "SCREEN SOLVE";
+  el.querySelector(".t").textContent = sw.on ? "Switching to the image model" : "Switching back to text only (OCR), full speed";
+  let eta = fmtS(sw.elapsed); if (sw.pct >= 8 && sw.pct < 99) eta += " · ~" + fmtS(sw.elapsed * (100 - sw.pct) / sw.pct) + " left";
+  el.querySelector(".pct").textContent = Math.floor(sw.pct) + "% · " + eta;
+  el.querySelector(".pf").style.width = sw.pct + "%";
+  el.querySelector(".ps").textContent = sw.step;
+}
 function renderResearch(st) {   // a live bar for each research brief being made
+  renderSwitch(st);
   const box = $("rstrip"), jobs = st.research || [];
-  for (const el of [...box.children]) if (!jobs.some(j => "rj" + j.id === el.id)) el.remove();
+  for (const el of [...box.children]) if (el.id !== "imgjob" && !jobs.some(j => "rj" + j.id === el.id)) el.remove();
   for (const j of jobs) {
     let el = $("rj" + j.id);
     if (!el) {
@@ -268,7 +305,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
+  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
   catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; }
 }
 async function post(url, body) {
@@ -344,7 +381,7 @@ $("quit").onclick = async () => { if (!confirm("Turn off the Secretary and Qwen4
 // Polls only for status and lists; the chat itself streams. Slow poll while idle so nothing redraws.
 (async function loop() {
   const st = await refresh();
-  const busy = st && (st.model.status !== "ready" || st.model.warming || (st.research || []).length);
+  const busy = st && (st.model.status !== "ready" || st.model.warming || (st.research || []).length || (st.image_mode && st.image_mode.switch));
   setTimeout(loop, busy ? 1500 : 5000);
 })().then(toBottom);
 </script></body></html>

@@ -47,6 +47,12 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] "sources: <something from the brief>". The answer cites your brief.
 
 ## 8. Quick hotkeys (on highlighted text)
+- [ ] **Ctrl+Alt+A** (Screen Solve): the screen dims and says which mode it will use. Drag a box around a multiple-choice question. The Screen Solve window shows the screenshot, a TEXT ONLY (OCR) or IMAGE MODEL tag, then "Answer: ..." and why. Esc cancels; Enter takes the whole screen.
+- [ ] Press Ctrl+Alt+A again with the window open: the new screenshot is added to the same window (no new window), and a follow-up like "compare the two" knows about both.
+- [ ] In the window, open "What it read", change a number, press **Solve again**: the answer follows the new text.
+- [ ] **Read with**: press the other mode. Text only redoes it at once; Image model (if off) asks to restart Qwen4, shows a loading bar, then redoes it.
+- [ ] Main window **Screen:** dropdown: switch to Image model and back to Text only. A loading bar shows the restart; afterwards normal replies are full speed again.
+- [ ] **New conversation** clears the window; the next screenshot starts fresh.
 - [ ] **Ctrl+Alt+S** summary, **Ctrl+Alt+E** explanation, **Ctrl+Alt+D** definitions. Each one opens its popup.
 - [ ] In the popup, type a follow-up question and press Enter. It answers about the same text.
 - [ ] **Copy** copies the answer. **Research this** opens the research window. **Esc** closes the popup.
@@ -69,5 +75,5 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] Between 11 PM and 8 AM, messages wait until 8 AM (except your own reminders).
 
 ## 12. Automatic checks (run in PowerShell in the SecretaryApp folder)
-- [ ] `py tests\safety.py`: 10/10 pass. These check that the calendar and email lock holds.
+- [ ] `py tests\safety.py`: 11/11 pass. These check that the calendar and email lock holds.
 - [ ] `py tests\smoke.py`: everything passes, and your real conversation is untouched afterwards.

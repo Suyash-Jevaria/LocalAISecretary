@@ -1,6 +1,7 @@
 """Server-made pages: the research list, a research brief (a white paper on black), and quick-answer popups."""
 import html
 import json
+import os
 import re
 
 from . import research
@@ -263,25 +264,76 @@ QUICK_CSS = BASE_CSS + """body{padding:18px 22px;display:flex;flex-direction:col
 #log{flex:1;overflow-y:auto}.a{white-space:pre-wrap;margin-bottom:10px}.a.c::after{content:"▍"}.q{color:var(--mid);margin:14px 0 4px}
 .q::before{content:"› "}.foot{flex:none;border-top:1px solid #2a2a2a;padding-top:10px;margin-top:6px}
 .foot input{width:100%;background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:8px 10px;font:14px var(--sans);outline:none}
-.foot input:focus{border-color:var(--ink)}.row{display:flex;gap:8px;margin-top:8px;align-items:center}"""
+.foot input:focus{border-color:var(--ink)}.row{display:flex;gap:8px;margin-top:8px;align-items:center}
+details.read{flex:none;margin:6px 0 12px;color:var(--mid);font-size:13px}details.read summary{cursor:pointer}
+details.read textarea{width:100%;height:110px;margin-top:6px;background:#000;color:var(--ink);border:1px solid #3a3a3a;
+padding:8px;font:13px var(--sans);resize:vertical;box-sizing:border-box}
+.mode{flex:none;display:flex;gap:8px;align-items:center;margin:8px 0 4px}.mode .k{margin-right:4px}
+.mode button.sel{border-color:#4da3ff;color:#000;background:#4da3ff}.mh{flex:none;color:var(--mid);font-size:12px;margin:0 0 8px}
+.tag{font-size:11px;letter-spacing:.08em;color:#4da3ff;margin:10px 0 2px}.tag.ocr{color:#c8c8c8}
+#lb{flex:none;margin:2px 0 12px;display:none}#lb.on{display:block}#lb .lt{display:flex;justify-content:space-between;color:var(--mid);font-size:12px;margin-bottom:4px}
+#lb .pt{height:6px;border:1px solid #3a3a3a;padding:1px}#lb .pf{height:100%;width:0;transition:width .5s linear;
+background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 7px)}"""
 
 
-def quick(qid, title, selection):
+def quick(qid, title, selection, solve=False, mode=None):
+    if solve:                     # Screen Solve: how it was read (switchable), the editable read text, Solve again
+        top = ('<div class="mode"><span class="k">Read with</span>'
+               '<button data-m="ocr" title="Only the words Windows reads off the screen. Fast.">Text only (OCR) · fast</button>'
+               '<button data-m="image" title="Qwen4 looks at the screenshot itself: pictures, graphs, math. Slower.">'
+               'Image model · sees pictures</button></div><div class="mh" id="mh"></div>'
+               f'<details class="read"><summary>What it read from the screen (fix mistakes, then Solve again)</summary>'
+               f'<textarea id="rt">{E(selection)}</textarea><div class="row"><button id="again">Solve again</button></div>'
+               f'</details>')
+        extra = ""
+    else:
+        top, extra = f'<div class="sel">{E(selection[:600])}</div>', '<button id="res">Research this</button>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{E(title)}</title><style>{QUICK_CSS}</style></head><body>
-<div class="k">{E(title)}</div><div class="sel">{E(selection[:600])}</div>
+<div class="k">{E(title)}</div>{top}
+<div id="lb"><div class="lt"><span id="ls"></span><span id="lp"></span></div><div class="pt"><div class="pf" id="lf"></div></div></div>
 <div id="log"></div>
-<div class="foot"><input id="ask" placeholder="Ask a follow-up about this text, then Enter">
-<div class="row"><button id="copy">Copy</button><button id="res">Research this</button><span class="sp" style="flex:1"></span>
+<div class="foot"><input id="ask" placeholder="Ask a follow-up, then Enter">
+<div class="row"><button id="copy">Copy</button>{extra}<span class="sp" style="flex:1"></span>
 <span id="m" class="k"></span><button onclick="window.close()">Close</button></div></div>
 <script>
 const log = document.getElementById("log"), ask = document.getElementById("ask"), m = document.getElementById("m");
 let cur = {qid}, last = null, busy = false;
+// Loading bar until the answer starts appearing. The estimates come from times measured on this PC.
+const SOLVE = {json.dumps(bool(solve))}; let curMode = {json.dumps(mode or "")};
+const EST = {{ocr: {{secs: 6, first: "Reading the question…"}}, image: {{secs: 30, first: "Qwen4 is looking at the screenshot…"}},
+              "": {{secs: 4, first: "Reading…"}}}};
+const lb = document.getElementById("lb");
+let lbTimer = null;
+function setBar(p, left, right) {{
+  lb.classList.add("on"); document.getElementById("lf").style.width = p + "%";
+  document.getElementById("ls").textContent = left; document.getElementById("lp").textContent = right;
+}}
+function bar(on) {{
+  clearInterval(lbTimer); lb.classList.toggle("on", on); if (!on) return;
+  const t0 = Date.now(), est = EST[curMode] || EST[""]; setBar(0, est.first, "");
+  lbTimer = setInterval(() => {{
+    const t = (Date.now() - t0) / 1000, p = Math.min(97, 100 * (1 - Math.exp(-t / est.secs)));
+    setBar(p, t < est.secs * 0.5 ? est.first : "Working out the answer…", Math.floor(p) + "% · " + Math.round(t) + "s");
+  }}, 250);
+}}
+const HINT = {{ocr: "This answer used only the text Windows read off the screen. It can't see pictures, graphs or diagrams.",
+               image: "This answer came from Qwen4 looking at the screenshot itself (plus the read text)."}};
+function showMode() {{
+  if (!SOLVE) return;
+  document.querySelectorAll(".mode button").forEach(b => b.classList.toggle("sel", b.dataset.m === curMode));
+  document.getElementById("mh").textContent = HINT[curMode] || "";
+}}
+function tag() {{
+  if (!SOLVE) return;
+  const t = document.createElement("div"); t.className = "tag " + curMode;
+  t.textContent = curMode === "image" ? "IMAGE MODEL" : "TEXT ONLY (OCR)"; log.append(t);
+}}
 function listen(id) {{
-  busy = true; const a = document.createElement("div"); a.className = "a c"; log.append(a); last = a; m.textContent = "";
+  busy = true; tag(); const a = document.createElement("div"); a.className = "a c"; log.append(a); last = a; m.textContent = ""; bar(true);
   const es = new EventSource("/api/quick/stream?id=" + id);
-  es.onmessage = ev => {{ const d = JSON.parse(ev.data); if (d.t) {{ a.append(d.t); log.scrollTop = log.scrollHeight; }}
-    if (d.done) {{ es.close(); a.className = "a"; if (d.error) a.textContent = d.error; m.textContent = d.meta || ""; busy = false; ask.focus(); }} }};
-  es.onerror = () => {{ es.close(); a.className = "a"; busy = false; }};
+  es.onmessage = ev => {{ const d = JSON.parse(ev.data); if (d.t) {{ bar(false); a.append(d.t); log.scrollTop = log.scrollHeight; }}
+    if (d.done) {{ es.close(); bar(false); a.className = "a"; if (d.error) a.textContent = d.error; m.textContent = d.meta || ""; busy = false; ask.focus(); }} }};
+  es.onerror = () => {{ es.close(); bar(false); a.className = "a"; busy = false; }};
 }}
 ask.addEventListener("keydown", async e => {{
   if (e.key !== "Enter" || busy || !ask.value.trim()) return;
@@ -289,11 +341,52 @@ ask.addEventListener("keydown", async e => {{
   const q = document.createElement("div"); q.className = "q"; q.textContent = question; log.append(q);
   const r = await (await fetch("/api/quick/" + cur + "/ask", {{method:"POST", headers:{{"Content-Type":"application/json"}},
                    body: JSON.stringify({{question}})}})).json();
-  cur = r.id; listen(cur);
+  cur = r.id; if (r.mode) {{ curMode = r.mode; showMode(); }} listen(cur);
 }});
 document.getElementById("copy").onclick = async () => {{ if (last) {{ await navigator.clipboard.writeText(last.textContent);
   m.textContent = "copied"; }} }};
-document.getElementById("res").onclick = () => {{ location = "/research/new?id={qid}"; }};
+const res = document.getElementById("res"); if (res) res.onclick = () => {{ location = "/research/new?id={qid}"; }};
+async function resolve(mode, label) {{
+  const text = document.getElementById("rt").value;
+  const q = document.createElement("div"); q.className = "q"; q.textContent = label; log.append(q);
+  const r = await (await fetch("/api/quick/" + cur + "/resolve", {{method:"POST", headers:{{"Content-Type":"application/json"}},
+                   body: JSON.stringify({{text, mode}})}})).json();
+  cur = r.id; curMode = r.mode || mode; showMode(); listen(cur);
+}}
+const again = document.getElementById("again");
+if (again) again.onclick = () => {{ if (!busy) resolve(curMode, "Solve again"); }};
+async function waitForImage() {{          // the image model is loading: show the restart's own progress, then solve
+  busy = true;
+  while (true) {{
+    const st = await (await fetch("/api/image_mode")).json();
+    if (st.running && !st.switching) break;
+    if (!st.on) {{ lb.classList.remove("on"); busy = false; alert("The image model couldn't start, so it's back to Text only."); return; }}
+    const sw = st.switch || {{pct: 5, step: "Starting", elapsed: 0}};
+    setBar(sw.pct, "Turning on the image model: " + sw.step, Math.floor(sw.pct) + "% · " + sw.elapsed + "s");
+    await new Promise(r => setTimeout(r, 1500));
+  }}
+  busy = false; resolve("image", "Solve with the image model");
+}}
+document.querySelectorAll(".mode button").forEach(b => b.onclick = async () => {{
+  const want = b.dataset.m; if (busy || want === curMode) return;
+  if (want === "ocr") return resolve("ocr", "Solve with text only (OCR)");
+  const st = await (await fetch("/api/image_mode")).json();
+  if (!st.available) return alert("The image model add-on isn't installed.");
+  if (st.running && !st.switching) return resolve("image", "Solve with the image model");
+  if (!st.on) {{
+    if (!confirm("Turn on the image model? Qwen4 restarts (about 1-2 minutes), then this screenshot is solved again. " +
+                 "It stays on until you switch back in the main window.")) return;
+    await fetch("/api/image_mode", {{method:"POST", headers:{{"Content-Type":"application/json"}}, body: JSON.stringify({{on: true}})}});
+  }}
+  waitForImage();
+}});
+showMode();
 document.addEventListener("keydown", e => {{ if (e.key === "Escape") window.close(); }});
 listen(cur);
 </script></body></html>"""
+
+
+def solve_window():
+    """The one Screen Solve window (app/ui/solve.html) with the popup styles."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "solve.html"), encoding="utf-8") as f:
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1)

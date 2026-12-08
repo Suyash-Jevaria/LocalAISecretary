@@ -11,7 +11,7 @@ import urllib.request
 from . import config
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-STATE = {"status": "off", "detail": "", "proc": None, "started": None, "warming": False}   # off | loading | ready | error
+STATE = {"status": "off", "detail": "", "proc": None, "started": None, "warming": False, "vision": False}   # off | loading | ready | error
 _start_lock = threading.Lock()
 WARMUP = None   # set by the agent: pre-reads the chat's instructions + recent conversation so the first message is quick
 
@@ -50,11 +50,13 @@ def start():
         if healthy():                                   # already running (started earlier by this app or by hand)
             STATE.update(status="ready", detail="")
             return True
-        STATE.update(status="loading", detail="Loading Qwen4 (about a minute)", started=time.time())
-        config.log("starting llama-server")
+        vision = bool(config.settings().get("image_mode")) and config.vision_ready()
+        STATE.update(status="loading", detail="Loading Qwen4" + (" with image mode" if vision else "") + " (about a minute)",
+                     started=time.time(), vision=vision)
+        config.log("starting llama-server", "(image mode)" if vision else "(text mode)")
         logf = open(os.path.join(config.LOGS, "llama-server.log"), "w", encoding="utf-8", errors="replace")
         try:
-            STATE["proc"] = subprocess.Popen([config.LLAMA_EXE, *config.LLAMA_ARGS], cwd=config.LLAMA_DIR,
+            STATE["proc"] = subprocess.Popen([config.LLAMA_EXE, *config.llama_args(vision)], cwd=config.LLAMA_DIR,
                                              stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
                                              creationflags=NO_WINDOW)
         except OSError as e:
@@ -62,6 +64,9 @@ def start():
             return False
         while time.time() - STATE["started"] < 600:
             if STATE["proc"].poll() is not None:
+                if vision:                              # image mode didn't fit: go back to normal mode by itself
+                    _back_to_normal(STATE["proc"], "Image mode didn't load; back to normal mode")
+                    return False
                 STATE.update(status="error", detail="Qwen4 failed to load (see logs\\llama-server.log)")
                 config.log("llama-server exited with", STATE["proc"].returncode)
                 return False
@@ -71,10 +76,72 @@ def start():
         else:
             STATE.update(status="error", detail="Qwen4 took too long to load")
             return False
-        STATE.update(status="ready", detail="")
+        STATE.update(status="ready", detail="", ready_at=time.time())
         config.log(f"llama-server ready after {time.time() - STATE['started']:.0f}s")
         threading.Thread(target=_warm_up, daemon=True).start()
+        threading.Thread(target=_watch, args=(STATE["proc"],), daemon=True).start()
         return True
+
+
+def _back_to_normal(proc, why):
+    """Image mode crashed or didn't fit in GPU memory: turn it off and start Qwen4 the normal way."""
+    config.log("image mode failed (code", proc.returncode, "); switching back to normal mode")
+    config.save_setting("image_mode", False)
+    STATE.update(status="off", proc=None, vision=False, detail=why)
+    threading.Thread(target=lambda: (time.sleep(1), start()), daemon=True).start()
+
+
+def _watch(proc):
+    """If Qwen4 crashes while image mode is on, go back to normal mode by itself."""
+    proc.wait()
+    if STATE.get("proc") is proc and STATE.get("vision"):
+        _back_to_normal(proc, "Image mode crashed; back to normal mode")
+
+
+SWITCH = {"started": None, "on": False}     # image mode switch in progress (for the loading bar)
+
+
+def switch_progress():
+    """Loading bar for an image mode switch: None when nothing is switching. Estimates from the times measured on this PC
+    (stop ~3 s, load ~25 s, warm-up ~70 s)."""
+    if not SWITCH["started"]:
+        return None
+    el = time.time() - SWITCH["started"]
+    done = STATE["status"] == "ready" and not STATE["warming"] and bool(STATE.get("vision")) == SWITCH["on"]
+    if done or STATE["status"] == "error" or el > 600:
+        SWITCH["started"] = None
+        return None
+    if STATE["status"] == "ready" and STATE["warming"]:
+        step, lo, hi, span = "Warming up (you can already chat)", 35, 99, 75
+        base = STATE.get("ready_at") or time.time()
+        p = lo + (hi - lo) * min(1, (time.time() - base) / span)
+    elif STATE["status"] == "loading":
+        step, lo, hi, span = "Loading Qwen4" + (" with the image add-on" if SWITCH["on"] else ""), 8, 35, 25
+        p = lo + (hi - lo) * min(1, (time.time() - (STATE.get("started") or time.time())) / span)
+    else:
+        step, p = "Stopping Qwen4", min(8, el * 2)
+    return {"on": SWITCH["on"], "elapsed": int(el), "pct": round(min(p, 99), 1), "step": step}
+
+
+def set_image_mode(on):
+    """Turn image mode on/off: saves the choice and restarts Qwen4 (about a minute). Off = exactly the normal setup."""
+    on = bool(on)
+    if on and not config.vision_ready():
+        raise ValueError("The image add-on isn't downloaded (ai/model/vision).")
+    config.save_setting("image_mode", on)
+    if STATE.get("vision") == on and STATE["status"] in ("ready", "loading"):
+        return
+    SWITCH.update(started=time.time(), on=on)
+    def restart():
+        stop()
+        t = time.time()
+        while healthy(1) and time.time() - t < 20:       # wait for the old one to let go of the port
+            if time.time() - t > 3:                      # started outside this app run: stop it by name
+                subprocess.run(["taskkill", "/IM", os.path.basename(config.LLAMA_EXE), "/F"], capture_output=True,
+                               creationflags=NO_WINDOW)
+            time.sleep(0.5)
+        start()
+    threading.Thread(target=restart, daemon=True).start()
 
 
 def stop():

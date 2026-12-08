@@ -1,4 +1,5 @@
 """Local web server for the app window (127.0.0.1 only). Requests from other websites are refused."""
+import base64
 import json
 import os
 import re
@@ -31,6 +32,8 @@ def state():
                         for a in db.waiting_actions()],
             "google": google.status(),
             "canvas": canvas.status(),
+            "image_mode": {"on": bool(s.get("image_mode")), "running": bool(llm.STATE.get("vision")),
+                           "available": config.vision_ready(), "switch": llm.switch_progress()},
             "research": [r for r in research.jobs(8) if r["status"] in ("queued", "running", "saving")],
             "reasoning": {"level": s["reasoning"], "levels": config.LEVELS, "names": config.LEVEL_NAMES,
                           "help": config.LEVEL_HELP}}
@@ -111,7 +114,20 @@ class Handler(BaseHTTPRequestHandler):
             job = hotkeys.QUICK.get(qid)
             if not job:
                 return self._send(404, {"error": "not found"})
-            return self._send(200, pages.quick(qid, job["title"], job["text"]).encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.quick(qid, job["title"], job["text"], job.get("solve"), job.get("mode")).encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/solve":                         # the one Screen Solve window (Ctrl+Alt+A)
+            return self._send(200, pages.solve_window().encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/api/solve/feed":
+            return self._solve_feed()
+        m = re.fullmatch(r"/api/quick/(\d+)/shot", u.path)
+        if m:                                          # the screenshot, from memory (never saved to disk)
+            png = (hotkeys.QUICK.get(int(m.group(1))) or {}).get("png")
+            return self._send(200, base64.b64decode(png), "image/png") if png else self._send(404, {})
+        if u.path == "/api/image_mode":
+            on = bool(config.settings().get("image_mode"))
+            return self._send(200, {"on": on, "running": bool(llm.STATE.get("vision")), "available": config.vision_ready(),
+                                    "switching": llm.STATE["status"] != "ready" or bool(llm.STATE.get("vision")) != on,
+                                    "status": llm.STATE["status"], "switch": llm.switch_progress()})
         if u.path == "/api/quick/stream":
             return self._quick_stream(int((qs.get("id") or ["0"])[0] or 0))
         if u.path == "/api/stream":
@@ -125,6 +141,27 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+
+    def _solve_feed(self):
+        """Live list of screenshots for the Screen Solve window. While it's connected, Ctrl+Alt+A adds to it instead
+        of opening another window."""
+        self._sse_start()
+        sent = 0
+        try:
+            while True:
+                hotkeys.THREAD["seen"] = time.time()
+                feed = hotkeys.THREAD["feed"]
+                while sent < len(feed):
+                    qid = feed[sent]
+                    job = hotkeys.QUICK.get(qid) or {}
+                    sent += 1
+                    self.wfile.write(b"data: " + json.dumps({"id": qid, "mode": job.get("mode"), "text": job.get("text") or "",
+                                                             "shot": bool(job.get("png"))}, ensure_ascii=False).encode("utf-8") + b"\n\n")
+                self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+                time.sleep(1)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return None
 
     def _quick_stream(self, qid):
         job = hotkeys.QUICK.get(qid)
@@ -226,12 +263,26 @@ class Handler(BaseHTTPRequestHandler):
             ok, text = telegram.decide(int(body.get("id") or 0), "approve" if body.get("decision") == "approve" else "cancel",
                                        "app")
             return self._send(200, {"ok": ok, "text": text})
+        m = re.fullmatch(r"/api/quick/(\d+)/resolve", p)
+        if m:                                       # Screen Solve: solve again with the text the user corrected
+            nid = hotkeys.resolve(int(m.group(1)), str(body.get("text") or "")[:12000], body.get("mode"))
+            return self._send(200, {"id": nid, "mode": hotkeys.QUICK[nid].get("mode")})
+        if p == "/api/solve/new":                   # Screen Solve window: start a fresh conversation
+            hotkeys.new_thread()
+            return self._send(200, {"ok": True})
+        if p == "/api/image_mode":                  # Image mode on/off (restarts Qwen4)
+            try:
+                llm.set_image_mode(bool(body.get("on")))
+            except ValueError as e:
+                return self._send(200, {"ok": False, "error": str(e)})
+            return self._send(200, {"ok": True})
         m = re.fullmatch(r"/api/quick/(\d+)/ask", p)
         if m:                                       # a follow-up question in a quick popup
             q = str(body.get("question") or "").strip()
             if not q:
                 return self._send(400, {"error": "empty"})
-            return self._send(200, {"id": hotkeys.follow_up(int(m.group(1)), q)})
+            nid = hotkeys.follow_up(int(m.group(1)), q)
+            return self._send(200, {"id": nid, "mode": hotkeys.QUICK[nid].get("mode")})
         if p == "/api/research":
             try:
                 return self._send(200, {"id": research.submit(str(body.get("topic") or ""), str(body.get("selection") or ""))})
