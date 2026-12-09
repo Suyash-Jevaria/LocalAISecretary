@@ -13,6 +13,8 @@ A private AI secretary for Windows. The AI (Qwen4) runs on your own PC. Your cha
 - **Hotkeys on highlighted text**: **Ctrl+Alt+S** summarize, **E** explain, **D** define, **R** research brief (sources and APA references, saved as Markdown and PDF).
 - **Texts**: sent through Windows Phone Link, only after you say YES.
 - **My sources**: answers from your research briefs and from `Documents\Secretary Library`.
+- **Image maker** (optional): make and edit pictures on your PC, also from Telegram. See below.
+- **Delete history**: one button for chat, one for image prompts. The history goes to your Recycle Bin as a text file.
 
 ## Screen Solve
 
@@ -28,6 +30,17 @@ A private AI secretary for Windows. The AI (Qwen4) runs on your own PC. Your cha
 - To pick which mode new screenshots use, change the **Screen:** dropdown in the main window. Switching restarts Qwen4, which takes about 1–2 minutes. With Text only, Qwen4 runs at full speed.
 - Screenshots stay in memory and are never saved to disk.
 
+## Image maker
+
+Press **Images** in the main window, then **Turn on**.
+
+- Qwen4 pauses while it's on (the graphics cards can't hold both). **Turn off** brings Qwen4 back in about 1–2 minutes.
+- Describe a picture and press **Make it**: about 30 s each.
+- **Edit a photo…**, paste one (Ctrl+V) or press **Edit this**, then describe the change: about 1.5–2 minutes.
+- Pictures are saved to `Documents\Secretary Images`. **Delete** sends one to the Recycle Bin. **Move to Non P** hides it from the gallery; **Show Non P** shows those.
+- Telegram: send a photo with a caption ("make it night time") to edit it. `/images on` and `/images off` switch it.
+- Don't make sexual or harmful pictures of real people. It hurts them and is illegal in many places.
+
 ## Requirements
 
 - Windows 10/11, Python 3.12+, Google Chrome.
@@ -39,8 +52,16 @@ A private AI secretary for Windows. The AI (Qwen4) runs on your own PC. Your cha
 1. Put llama.cpp in `ai\llama\`. Rename `llama-server.exe` to `Secretary AI.exe`.
 2. Put the model in `ai\model\`. If your file names or GPUs differ, edit `LLAMA_ARGS` in `app\config.py`.
 3. Optional, for Image model: put `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.9 GB, from the model's Hugging Face repo) in `ai\model\vision\`.
-4. Run `py -m pip install pypdf`.
-5. Double-click `Secretary.pyw`.
+4. Optional, for Image maker (about 12.5 GB):
+   - Unzip the stable-diffusion.cpp Windows CUDA 12 release into `ai\image\sdcpp\`. Copy `cudart64_12.dll`, `cublas64_12.dll` and `cublasLt64_12.dll` from `ai\llama\` if they're missing.
+   - Into `ai\image\models\`:
+     - `qwen-image-2.1-omni-Q4_K_M.gguf` (4.5 GB): `qwen-image-2.1-step90000-Q4_K_M.gguf` from `chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized`, renamed
+     - `Qwen3VL-8B-Instruct-Q4_K_M.gguf` (5.0 GB) and `mmproj-Qwen3VL-8B-Instruct-F16.gguf` (1.2 GB, for editing) from `Qwen/Qwen3-VL-8B-Instruct-GGUF`
+     - `qwen_image_2.1_vae_bf16.safetensors` (0.7 GB) from `Comfy-Org/Qwen-Image-2.1` (`vae\` folder)
+   - Into `ai\image\models\loras\`: `chatrlabs-omni-turbo-4step-fp32.safetensors` (0.7 GB) from the chatrlabs repo.
+   - The image model's license allows non-commercial use only. Check each model's license before using it.
+5. Run `py -m pip install pypdf`.
+6. Double-click `Secretary.pyw`.
 
 ## Connect your accounts
 
@@ -60,7 +81,6 @@ These rules are built into the code, not just the AI's instructions:
 - Calendar changes, emails and texts happen only after you press Approve. `tests\safety.py` checks this.
 - Canvas is read-only.
 - Phone numbers must come from you or your contacts, never from the AI.
-
 ## Files
 
 ```

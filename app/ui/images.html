@@ -1,0 +1,205 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Image maker</title><style>/*CSS*/
+.top{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top .sp{flex:1}
+#st{font-size:12px;color:var(--mid)}#st b{color:var(--ink)}#st.on b{color:#4da3ff}
+#pw{flex:none;margin-top:12px}
+#prompt{width:100%;height:84px;background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:10px;font:14px var(--sans);
+resize:vertical;box-sizing:border-box;outline:none}#prompt:focus{border-color:var(--ink)}
+.opts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.opts .sp{flex:1}
+#ref{display:none;align-items:center;gap:8px;margin-top:8px;color:var(--mid);font-size:12px}#ref.on{display:flex}
+#ref img{height:48px;border:1px solid #3a3a3a}
+#go.ready{border-color:#4da3ff;color:#000;background:#4da3ff}
+#main{flex:1;overflow-y:auto;margin-top:12px;padding-right:4px}
+.job{display:grid;grid-template-columns:150px 1fr;gap:12px;border-top:1px solid #2a2a2a;padding:10px 0}
+.job .pic{width:150px;height:150px;background:#111;border:1px solid #2a2a2a;display:flex;align-items:center;justify-content:center;
+color:var(--mid);font-size:11px;overflow:hidden}.job .pic img{max-width:100%;max-height:100%;cursor:zoom-in}
+.job .p{white-space:pre-wrap;font-size:13px}.job .k{margin-bottom:4px}.job .row{margin-top:8px}
+.bar{height:6px;border:1px solid #3a3a3a;padding:1px;margin-top:8px}.bar div{height:100%;width:0;transition:width .5s linear;
+background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 7px)}
+.err{color:#ff8080}
+h3{font:11px var(--mono);letter-spacing:.1em;color:var(--mid);margin:18px 0 8px;font-weight:400}
+#gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+#gal img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #2a2a2a;cursor:zoom-in;background:#111;display:block}
+#gal .g{position:relative}#gal .g .acts{position:absolute;right:4px;bottom:4px;display:none;gap:4px}
+#gal .g:hover .acts{display:flex}#gal .g .acts button{padding:3px 7px;font-size:11px;background:rgba(0,0,0,.8)}
+#shownp.on{border-color:#ffb84d;color:#ffb84d}
+#view{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:9}
+#view.on{display:flex}#view img{max-width:94vw;max-height:84vh}#view .row{gap:8px}
+.off-note{color:var(--mid);line-height:1.6;margin-top:30px}
+</style></head><body>
+<div class="top"><span class="k">IMAGE MAKER</span><span id="st"></span><span class="sp"></span>
+ <button id="delhist" title="Delete the prompt history (saved to a file in the Recycle Bin). Pictures are kept.">Delete history</button>
+ <button id="folder" title="Open Documents\Secretary Images">Open folder</button>
+ <button id="power">Turn on</button></div>
+<div id="lb"><div class="lt"><span id="ls"></span><span id="lp"></span></div><div class="pt"><div class="pf" id="lf"></div></div></div>
+<div id="pw">
+ <textarea id="prompt" placeholder="Describe the picture: subject, style, lighting, colors… (Ctrl+Enter to make it)"></textarea>
+ <div id="ref"><img id="refimg" alt=""><span>Editing this picture: describe the change above.</span><button id="refx">Remove</button></div>
+ <div class="opts">
+  <select id="size" title="Picture size">
+   <option value="square">Square 1024×1024</option><option value="portrait">Portrait 832×1216</option>
+   <option value="landscape">Landscape 1216×832</option><option value="small">Small 768×768 (faster)</option></select>
+  <input id="seed" placeholder="Seed (blank = random)" style="width:150px;background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:6px 8px;font:12px var(--mono)">
+  <button id="pick" title="Edit a picture from your PC (or paste one with Ctrl+V)">Edit a photo…</button>
+  <input id="file" type="file" accept="image/*" style="display:none">
+  <span class="sp"></span><button id="go">Make it</button></div>
+</div>
+<div id="main"><div id="jobs"></div>
+ <div style="display:flex;align-items:center;gap:8px"><h3 id="galh">YOUR PICTURES</h3><span class="sp" style="flex:1"></span>
+  <button id="shownp" title="Pictures you moved to the Non P folder">Show Non P</button></div>
+ <div id="gal"></div></div>
+<div id="view"><img id="vimg" alt=""><div class="row"><button id="vedit">Edit this picture</button>
+ <button id="vhide">Move to Non P</button><button id="vdel">Delete</button>
+ <button id="vclose">Close</button></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify(body || {})})).json();
+let maker = {}, ref = null, refFile = null, refHidden = false, viewing = null, galSig = "", showHidden = false;
+const fileUrl = (n, hidden) => "/api/images/file/" + encodeURIComponent(n) + (hidden ? "?hidden=1" : "");
+const fmt = s => s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : s + "s";
+const STAGES = {queued: "Waiting in line", waiting: "Waiting", preparing: "Loading the model (first picture is slower)",
+  conditioning: "Reading your description", sampling: "Drawing", vae_decode: "Finishing", encoding: "Saving", vae_encode: "Reading your photo"};
+
+function setBar(on, p, left, right) {
+  $("lb").classList.toggle("on", on); if (!on) return;
+  $("lf").style.width = p + "%"; $("ls").textContent = left; $("lp").textContent = right;
+}
+function render(d) {
+  maker = d.maker; const s = maker.status;
+  $("st").className = s === "ready" ? "on" : "";
+  $("st").innerHTML = s === "ready" ? "<b>ON</b> · Qwen4 is paused (chat waits until you turn this off)"
+    : s === "starting" ? "<b>Turning on…</b> " + (maker.step || "")
+    : s === "stopping" ? "<b>Turning off…</b> bringing Qwen4 back"
+    : s === "error" ? '<b class="err">Problem</b> ' + maker.detail
+    : "<b>OFF</b> · Qwen4 is running normally";
+  $("power").textContent = s === "ready" || s === "starting" ? "Turn off (back to chat)" : "Turn on";
+  $("power").disabled = s === "stopping" || !maker.available;
+  $("go").disabled = s !== "ready"; $("go").classList.toggle("ready", s === "ready");
+  // switching bar (rough times measured on this PC)
+  if (s === "starting") setBar(true, Math.min(95, maker.elapsed / 40 * 100), maker.step || "Starting", fmt(maker.elapsed));
+  else if (s === "stopping") setBar(true, 50, "Stopping the image model, starting Qwen4", fmt(maker.elapsed));
+  else setBar(false);
+  if (!maker.available) $("st").innerHTML = "<b>Not installed</b> · the image model files aren't in ai\\image";
+  renderJobs(d.jobs); renderGallery(d.gallery, d.hidden, d.hidden_count);
+}
+function renderJobs(jobs) {
+  const box = $("jobs");
+  for (const j of jobs) {
+    let el = $("j" + j.id);
+    if (!el) {
+      el = document.createElement("div"); el.className = "job"; el.id = "j" + j.id;
+      el.innerHTML = '<div class="pic"></div><div><div class="k"></div><div class="p"></div><div class="bar"><div></div></div>' +
+                     '<div class="row"></div></div>';
+      el.querySelector(".p").textContent = j.prompt; box.prepend(el);
+    }
+    const pic = el.querySelector(".pic"), k = el.querySelector(".k"), bar = el.querySelector(".bar"), row = el.querySelector(".row");
+    if (j.file && el.dataset.file !== j.file) {
+      el.dataset.file = j.file; pic.innerHTML = ""; const im = new Image(); im.src = "/api/images/file/" + encodeURIComponent(j.file);
+      im.onclick = () => view(j.file); pic.append(im);
+      row.innerHTML = ""; for (const [t, f] of [["View", () => view(j.file)], ["Edit this", () => editFile(j.file)],
+                                                ["Again", () => { $("prompt").value = j.prompt; make(); }]]) {
+        const b = document.createElement("button"); b.textContent = t; b.onclick = f; row.append(b); }
+    } else if (!j.file && j.preview) {
+      pic.innerHTML = '<img src="data:image/png;base64,' + j.preview + '" style="filter:blur(1px)">';
+    } else if (!j.file && !pic.firstChild) pic.textContent = "…";
+    const steps = j.total_steps ? " " + (j.done_steps || 0) + "/" + j.total_steps : "";
+    k.textContent = (j.edit ? "EDIT · " : "") + (j.status === "completed" ? "DONE · " + fmt(j.elapsed)
+      : j.status === "failed" || j.status === "cancelled" ? j.status.toUpperCase()
+      : (STAGES[j.stage] || "Working") + steps + " · " + fmt(j.elapsed));
+    const running = j.status === "queued" || j.status === "generating";
+    bar.style.display = running ? "" : "none";
+    if (running) {
+      const p = j.stage === "sampling" && j.total_steps ? 15 + 75 * (j.done_steps || 0) / j.total_steps
+              : j.stage === "vae_decode" || j.stage === "encoding" ? 93 : j.stage === "conditioning" ? 10 : 4;
+      bar.firstChild.style.width = p + "%";
+      if (!row.firstChild) { const b = document.createElement("button"); b.textContent = "Cancel";
+        b.onclick = () => post("/api/images/cancel", {id: j.id}); row.append(b); }
+    } else if (!j.file && row.firstChild) row.innerHTML = "";
+    if (j.error) { el.querySelector(".p").innerHTML = ""; el.querySelector(".p").append(j.prompt + "\n");
+      const e = document.createElement("span"); e.className = "err"; e.textContent = j.error; el.querySelector(".p").append(e); }
+  }
+}
+function renderGallery(names, hidden, hiddenCount) {
+  $("shownp").textContent = hidden ? "Back to my pictures" : "Show Non P" + (hiddenCount ? " (" + hiddenCount + ")" : "");
+  $("shownp").classList.toggle("on", hidden);
+  $("galh").textContent = hidden ? "NON P" : "YOUR PICTURES";
+  const sig = (hidden ? "H|" : "") + names.join("|"); if (sig === galSig) return; galSig = sig;
+  $("gal").innerHTML = "";
+  if (!names.length) $("gal").innerHTML = '<div class="off-note">' + (hidden ? "Non P is empty." : "No pictures yet.") + '</div>';
+  for (const n of names) {
+    const g = document.createElement("div"); g.className = "g";
+    const im = new Image(); im.loading = "lazy"; im.src = fileUrl(n, hidden); im.title = n; im.onclick = () => view(n, hidden);
+    const acts = document.createElement("div"); acts.className = "acts";
+    for (const [t, f] of [[hidden ? "Move back" : "Non P", () => hidePic(n, hidden)], ["Delete", () => delPic(n, hidden)]]) {
+      const b = document.createElement("button"); b.textContent = t; b.onclick = e => { e.stopPropagation(); f(); }; acts.append(b); }
+    g.append(im, acts); $("gal").append(g);
+  }
+}
+let viewingHidden = false;
+function view(name, hidden) {
+  viewing = name; viewingHidden = !!hidden; $("vimg").src = fileUrl(name, hidden);
+  $("vhide").textContent = hidden ? "Move back to my pictures" : "Move to Non P"; $("view").classList.add("on");
+}
+function setRef(dataUrl, file, hidden) {
+  ref = dataUrl; refFile = file; refHidden = !!hidden; $("ref").classList.toggle("on", !!(dataUrl || file));
+  $("refimg").src = dataUrl || (file ? fileUrl(file, hidden) : "");
+  if (dataUrl || file) $("prompt").focus();
+}
+function editFile(name, hidden) {
+  if (!maker.can_edit) return alert("Editing needs the photo-reading file in ai\\image\\models.");
+  $("view").classList.remove("on"); setRef(null, name, hidden);
+}
+async function hidePic(name, hidden) {
+  const r = await post("/api/images/hide", {name, hidden}); if (!r.ok) return alert(r.error);
+  $("view").classList.remove("on"); galSig = ""; tick();
+}
+async function delPic(name, hidden) {
+  if (!confirm("Delete this picture? It goes to the Recycle Bin, so you can still restore it.")) return;
+  const r = await post("/api/images/delete", {name, hidden}); if (!r.ok) return alert(r.error);
+  $("view").classList.remove("on"); galSig = ""; tick();
+}
+async function make() {
+  if (maker.status !== "ready") return;
+  const prompt = $("prompt").value.trim(); if (!prompt) return $("prompt").focus();
+  const r = await post("/api/images/generate", {prompt, size: $("size").value, seed: $("seed").value.trim() || -1,
+                                                ref: ref, ref_file: refFile, ref_hidden: refHidden});
+  if (!r.ok) return alert(r.error);
+  tick();
+}
+async function tick() {
+  try { render(await (await fetch("/api/images" + (showHidden ? "?hidden=1" : ""))).json()); } catch (e) { $("st").textContent = "The Secretary app isn't answering"; }
+}
+(async function loop() { await tick(); const busy = maker.status === "starting" || maker.status === "stopping" ||
+  document.querySelector(".job .bar:not([style*='none'])"); setTimeout(loop, busy ? 700 : 3000); })();
+
+$("go").onclick = make;
+$("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) make(); });
+$("power").onclick = async () => {
+  const on = !(maker.status === "ready" || maker.status === "starting");
+  if (!confirm(on ? "Turn on Image maker? Qwen4 pauses (chat waits) until you turn it off. About 30-60 seconds."
+                  : "Turn off Image maker and bring Qwen4 back? About 1-2 minutes.")) return;
+  const r = await post("/api/images/mode", {on}); if (!r.ok) alert(r.error); tick();
+};
+$("delhist").onclick = async () => {
+  if (!confirm("Delete the Image maker prompt history?\n\nIt's saved to a text file in your Recycle Bin, so you can restore it. " +
+               "Your pictures are kept (their file names still start with the prompt).")) return;
+  const r = await post("/api/history/images");
+  if (!r.ok) return alert("Couldn't delete: " + r.error);
+  $("jobs").innerHTML = ""; tick();
+  alert(r.count ? "Deleted. It's in the Recycle Bin as \"" + r.file + "\"." : "There was no prompt history.");
+};
+$("folder").onclick = () => post("/api/images/open_folder");
+$("pick").onclick = () => maker.can_edit ? $("file").click() : alert("Editing needs the photo-reading file (download it first).");
+$("file").onchange = () => { const f = $("file").files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => setRef(rd.result, null); rd.readAsDataURL(f); $("file").value = ""; };
+document.addEventListener("paste", e => { for (const it of e.clipboardData.items) if (it.type.startsWith("image/")) {
+  const rd = new FileReader(); rd.onload = () => setRef(rd.result, null); rd.readAsDataURL(it.getAsFile()); e.preventDefault(); } });
+$("refx").onclick = () => setRef(null, null);
+$("vclose").onclick = () => $("view").classList.remove("on");
+$("vedit").onclick = () => editFile(viewing, viewingHidden);
+$("vhide").onclick = () => hidePic(viewing, viewingHidden);
+$("vdel").onclick = () => delPic(viewing, viewingHidden);
+$("shownp").onclick = () => { showHidden = !showHidden; galSig = ""; tick(); };
+$("view").onclick = e => { if (e.target.id === "view") $("view").classList.remove("on"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("view").classList.remove("on"); });
+</script></body></html>

@@ -53,6 +53,12 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] **Read with**: press the other mode. Text only redoes it at once; Image model (if off) asks to restart Qwen4, shows a loading bar, then redoes it.
 - [ ] Main window **Screen:** dropdown: switch to Image model and back to Text only. A loading bar shows the restart; afterwards normal replies are full speed again.
 - [ ] **New conversation** clears the window; the next screenshot starts fresh.
+- [ ] **Images** → **Turn on**: the loading bar runs, the top bar says QWEN4 · PAUSED, and chat waits. **Make it** draws a picture in about 30 s with a live preview.
+- [ ] **Edit this** on a picture, describe a change: the edit keeps the picture's shape and only changes what you asked (about 1.5–2 min).
+- [ ] **Move to Non P** hides a picture; **Show Non P** shows it; **Move back** returns it. **Delete** puts it in the Recycle Bin.
+- [ ] **Turn off (back to chat)**: Qwen4 is back and answers in about 1–2 minutes.
+- [ ] Telegram: send a photo with a caption while Image maker is off. A **Turn on and edit** button appears; tapping it shows a progress bar, then sends the edited picture.
+- [ ] **Delete history** (main window and Images window): a text file with the history appears in the Recycle Bin; the chat / prompt list is empty; notes, to-dos and pictures are still there.
 - [ ] **Ctrl+Alt+S** summary, **Ctrl+Alt+E** explanation, **Ctrl+Alt+D** definitions. Each one opens its popup.
 - [ ] In the popup, type a follow-up question and press Enter. It answers about the same text.
 - [ ] **Copy** copies the answer. **Research this** opens the research window. **Esc** closes the popup.

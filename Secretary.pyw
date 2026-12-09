@@ -31,6 +31,8 @@ def main():
     srv = server.serve()
     config.log("app started")
     agent.expire_short_term()
+    from app import imagegen
+    imagegen.cleanup()                                                # an image program left over from a crash
     threading.Thread(target=llm.start, daemon=True).start()
     threading.Thread(target=telegram.worker, daemon=True).start()     # chat + approvals from the phone
     threading.Thread(target=schedule.worker, daemon=True).start()     # reminders, check-ins, Canvas alerts
@@ -42,6 +44,8 @@ def main():
     config.log("turning off")
     srv.shutdown()
     llm.stop()
+    from app import imagegen
+    imagegen.shutdown()                                               # the Image maker, if it's on
     os._exit(0)
 
 

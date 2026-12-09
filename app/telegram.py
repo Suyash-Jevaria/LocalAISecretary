@@ -11,7 +11,8 @@ from datetime import datetime
 from . import agent, config, db, vault
 
 HELP = ("I'm your Secretary, running on your PC. Ask about your calendar, email, notes and to-dos, have me text someone, "
-        "or look things up.\n\n/new - start a fresh conversation\n/memory - what I remember about you")
+        "or look things up.\n\n/new - start a fresh conversation\n/memory - what I remember about you\n"
+        "/images on, /images off - the Image maker (send a photo with a caption to edit it)")
 STATE = {"status": "off", "detail": ""}   # off | on | error
 
 
@@ -151,11 +152,119 @@ def _chat(text, sent_at):
             send_action(a)
 
 
+# ---------------------------------------------------------------- photo editing from the phone
+PENDING_EDIT = {}       # short key -> (file_id, caption) while the user decides to turn on the Image maker
+
+
+def _bar(frac, width=16):
+    n = max(0, min(width, round(frac * width)))
+    return "█" * n + "░" * (width - n)
+
+
+def _download(file_id):
+    """Fetch a photo the user sent (kept in memory only; it isn't saved unless the edit result is)."""
+    path = api("getFile", timeout=30, file_id=file_id)["result"]["file_path"]
+    with urllib.request.urlopen(f"https://api.telegram.org/file/bot{_cfg()['token']}/{path}", timeout=60) as r:
+        return r.read()
+
+
+def send_photo(file_path, caption=""):
+    import uuid
+    boundary = uuid.uuid4().hex
+    with open(file_path, "rb") as f:
+        img = f.read()
+    crlf = bytes([13, 10])
+    parts = []
+    for k, v in (("chat_id", _cfg()["chat"]), ("caption", clean(caption)[:1000])):
+        parts += [b"--" + boundary.encode(), f'Content-Disposition: form-data; name="{k}"'.encode(), b"", str(v).encode("utf-8")]
+    parts += [b"--" + boundary.encode(), b'Content-Disposition: form-data; name="document"; filename="edited.png"',
+              b"Content-Type: image/png", b"", img, b"--" + boundary.encode() + b"--", b""]
+    req = urllib.request.Request(f"https://api.telegram.org/bot{_cfg()['token']}/sendDocument", data=crlf.join(parts),
+                                 method="POST", headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read())
+
+
+def _status_msg(mid, text):
+    try:
+        if mid:
+            api("editMessageText", timeout=15, chat_id=_cfg()["chat"], message_id=mid, text=text)
+            return mid
+    except Exception:
+        return mid
+    try:
+        return api("sendMessage", timeout=15, chat_id=_cfg()["chat"], text=text)["result"]["message_id"]
+    except Exception:
+        return None
+
+
+def _edit_photo(file_id, caption, turn_on=False):
+    import base64
+    from . import imagegen
+    if not caption:
+        send("Got the photo. Send it again with a caption saying what to change, e.g. \"make it night time\".")
+        return
+    st = imagegen.STATE["status"]
+    if st != "ready" and not turn_on:
+        if not imagegen.status()["can_edit"] or not imagegen.available():
+            send("Photo editing isn't set up on the PC yet.")
+            return
+        key = str(int(time.time() * 1000))[-9:]
+        PENDING_EDIT.clear()
+        PENDING_EDIT[key] = (file_id, caption)
+        send("The Image maker is off. Turn it on to edit this? Qwen4 pauses while it's on (send /images off after).",
+             buttons=[("🎨 Turn on and edit", "img:" + key)])
+        return
+    mid = None
+    try:
+        if st != "ready":
+            imagegen.turn_on()
+            t = time.time()
+            while imagegen.STATE["status"] == "starting" and time.time() - t < 240:
+                mid = _status_msg(mid, f"Turning on the Image maker…\n{_bar(min(.95, (time.time() - t) / 40))}  "
+                                       f"{int(time.time() - t)}s")
+                time.sleep(4)
+            if imagegen.STATE["status"] != "ready":
+                send("Couldn't turn on the Image maker: " + (imagegen.STATE["detail"] or imagegen.STATE["status"]))
+                return
+        ref = base64.b64encode(_download(file_id)).decode("ascii")
+        jid = imagegen.generate(caption, ref_b64=ref)
+        t = time.time()
+        while True:
+            j = imagegen.JOBS.get(jid) or {}
+            if j.get("status") in ("completed", "failed", "cancelled"):
+                break
+            pr = j.get("progress") or {}
+            frac = (.15 + .75 * (pr.get("completed") or 0) / pr["total"]) if pr.get("stage") == "sampling" and pr.get("total") \
+                else .93 if pr.get("stage") in ("vae_decode", "encoding", "tiling") else .05
+            mid = _status_msg(mid, f"🎨 Editing: {caption[:60]}\n{_bar(frac)} {int(frac * 100)}%  {int(time.time() - t)}s")
+            time.sleep(4)
+        if j.get("status") != "completed":
+            _status_msg(mid, f"✕ Edit {j.get('status')}: {j.get('error') or ''}")
+            return
+        _status_msg(mid, f"✓ Edited in {int(time.time() - t)}s\n{_bar(1)} 100%")
+        send_photo(imagegen.file_path(j["file"]), caption)
+        config.log("telegram: photo edit sent")
+    except Exception as e:
+        config.log("telegram: photo edit failed:", type(e).__name__, e)
+        send(f"Couldn't edit the photo: {e}")
+
+
 def _handle(upd):
     chat = _cfg()["chat"]
     cb = upd.get("callback_query")
     if cb:
         if str((cb.get("message") or {}).get("chat", {}).get("id")) != chat:
+            return
+        if (cb.get("data") or "").startswith("img:"):      # "Turn on Image maker" for a waiting photo edit
+            pend = PENDING_EDIT.pop(cb["data"][4:], None)
+            try:
+                api("answerCallbackQuery", timeout=10, callback_query_id=cb["id"],
+                    text="Turning on the Image maker…" if pend else "That photo expired; send it again.")
+            except Exception:
+                pass
+            if pend:
+                threading.Thread(target=_edit_photo, args=(pend[0], pend[1], True), daemon=True).start()
             return
         m = re.fullmatch(r"act:(\d+):(approve|cancel)", cb.get("data") or "")
         note = ""
@@ -172,6 +281,20 @@ def _handle(upd):
             config.log("telegram: ignored a message from another chat")
         return
     text = (msg.get("text") or msg.get("caption") or "").strip()
+    doc = msg.get("document") or {}
+    photo = (msg.get("photo") or [None])[-1] or (doc if str(doc.get("mime_type", "")).startswith("image/") else None)
+    if photo:                                             # a photo with a caption: edit it with the Image maker
+        threading.Thread(target=_edit_photo, args=(photo["file_id"], text), daemon=True).start()
+        return
+    if text.lower() in ("/images on", "/images off"):
+        from . import imagegen
+        try:
+            imagegen.turn_on() if text.lower().endswith("on") else imagegen.turn_off()
+            send("Turning the Image maker " + ("on (Qwen4 pauses; about 30 s)." if text.lower().endswith("on")
+                                              else "off. Qwen4 will be back in about 1-2 minutes."))
+        except ValueError as e:
+            send(str(e))
+        return
     if not text:
         send("I can only read text messages for now.")
         return

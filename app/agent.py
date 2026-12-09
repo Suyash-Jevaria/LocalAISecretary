@@ -76,6 +76,8 @@ def context_block():
     links += ("\nCanvas: CONNECTED - for grades, what's due, announcements or classes, call the canvas tool; ignore any "
               "earlier message saying Canvas wasn't connected." if canvas.configured() else
               "\nCanvas: NOT connected (the user presses Connect Canvas in the window).")
+    links += ("\nImages: you can't draw pictures yourself. If the user wants one, tell them to switch on Image maker "
+              "in the window (it pauses you while it draws; switching it off brings you back).")
     return (f"WHAT YOU KNOW ABOUT THE USER (#ids are for the notes tool):\n{profile_text()}\n\n"
             f"CALENDAR DATES: {dates}\n{links}")
 

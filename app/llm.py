@@ -42,8 +42,14 @@ def _warm_up():
         STATE["warming"] = False
 
 
+PAUSED = {"why": ""}     # set while the Image maker has the graphics cards: Qwen4 stays off until it's turned off
+
+
 def start():
     """Start Qwen4 if it isn't running (about 60-90 s including warm-up). Safe to call from several threads."""
+    if PAUSED["why"]:
+        STATE.update(status="paused", detail=PAUSED["why"])
+        return False
     with _start_lock:
         if STATE["status"] == "ready" and healthy():
             return True

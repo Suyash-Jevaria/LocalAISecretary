@@ -390,3 +390,9 @@ def solve_window():
     """The one Screen Solve window (app/ui/solve.html) with the popup styles."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "solve.html"), encoding="utf-8") as f:
         return f.read().replace("/*CSS*/", QUICK_CSS, 1)
+
+
+def images_window():
+    """The Image maker window (app/ui/images.html) with the popup styles."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "images.html"), encoding="utf-8") as f:
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1)

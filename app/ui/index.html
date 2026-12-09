@@ -85,11 +85,13 @@
  <select id="think" title="How long Qwen4 thinks before answering"></select>
  <button id="google" title="Google Calendar and Gmail">Google</button>
  <button id="canvas" title="Canvas (read-only)">Canvas</button>
+ <button id="imaker" title="Image maker: make pictures on this PC (pauses Qwen4 while it's on)">Images</button>
  <select id="imgmode" title="How Screen Solve (Ctrl+Alt+A) reads your screen"><option value="ocr">Screen: Text only (OCR)</option><option value="image">Screen: Image model</option></select>
  <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
  <button id="lists" title="To-dos, memory and notes">Lists</button>
  <button id="aboutbtn" title="Permanent facts about you">About</button>
  <button id="newchat" title="Fresh conversation. Memory, to-dos and past chats are kept.">New</button>
+ <button id="delchat" title="Delete all chat history (saved to a file in the Recycle Bin, so it can be restored)">Delete history</button>
  <button id="quit" title="Turn off the Secretary and Qwen4">Off</button>
 </header>
 <div id="rstrip"></div>
@@ -184,7 +186,7 @@ function renderTop(st) {
   const s = $("status"), m = st.model;
   s.className = m.status === "ready" ? "ready" : "";
   s.textContent = m.status === "ready" ? (m.warming ? "QWEN4 · WARMING UP" : "QWEN4 · READY")
-               : m.status === "loading" ? "QWEN4 · LOADING" : m.status === "error" ? "ERROR · " + m.detail : "OFFLINE";
+               : m.status === "loading" ? "QWEN4 · LOADING" : m.status === "paused" ? "QWEN4 · PAUSED (IMAGE MAKER ON)" : m.status === "error" ? "ERROR · " + m.detail : "OFFLINE";
   const sel = $("think");
   if (!sel.options.length) for (const l of st.reasoning.levels) {
     const o = document.createElement("option"); o.value = l; o.textContent = "Think: " + (st.reasoning.names[l] || l);
@@ -246,6 +248,13 @@ async function canvasDo(btn, url, body) {
   btn.textContent = old; all.forEach(x => x.disabled = false); fillCanvas(false); refresh();
 }
 let lastState = null;
+function renderMaker(st) {
+  const im = st.images, b = $("imaker"); if (!im) return;
+  if (!im.available) { b.style.display = "none"; return; }
+  b.textContent = im.status === "ready" ? "Images ●" : im.status === "starting" || im.status === "stopping" ? "Images …" : "Images";
+  b.style.borderColor = im.status === "ready" ? "#4da3ff" : ""; b.style.color = im.status === "ready" ? "#4da3ff" : "";
+}
+$("imaker").onclick = () => window.open("/images", "imagemaker", "width=900,height=900");
 function renderImage(st) {
   const im = st.image_mode, b = $("imgmode"); if (!im) return;
   if (!im.available) { b.style.display = "none"; return; }
@@ -305,7 +314,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
+  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
   catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; }
 }
 async function post(url, body) {
@@ -375,6 +384,14 @@ $("lists").onclick = () =>$("drawer").classList.toggle("open");
 $("aboutbtn").onclick = () => window.open("/about", "_blank", "width=720,height=720");
 $("newchat").onclick = async () => { if (!confirm("Start a new conversation? Memory, to-dos and past chats are kept.")) return;
   await post("/api/new"); chat.textContent = ""; refresh(); };
+$("delchat").onclick = async () => {
+  if (!confirm("Delete all chat history with Qwen4 (app and Telegram)?\n\nIt's saved to a text file in your Recycle Bin, " +
+               "so you can restore it. Notes, to-dos and memories are kept.")) return;
+  const r = await post("/api/history/chat");
+  if (!r.ok) return alert("Couldn't delete: " + r.error);
+  chat.textContent = ""; refresh();
+  alert(r.count ? "Deleted " + r.count + " messages. They're in the Recycle Bin as \"" + r.file + "\"." : "There was no chat history.");
+};
 $("quit").onclick = async () => { if (!confirm("Turn off the Secretary and Qwen4?")) return;
   await post("/api/quit"); document.body.innerHTML = '<div class="empty">SECRETARY IS OFF · CLOSE THIS WINDOW</div>'; };
 
