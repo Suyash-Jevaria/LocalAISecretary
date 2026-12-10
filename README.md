@@ -10,7 +10,7 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 **It never changes your calendar or sends anything without your Approve click.**
 
 > ### ▌Get the current version (v3.1)
-> The code, setup steps and full guide are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
+> The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
 > The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the previous version (3.0).
 > The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has packaged older versions.
 > This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
@@ -25,18 +25,27 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 |---|---|
 | **Today** | Everything that needs you on one color-coded page: approvals, what's next, deadlines, to-dos. |
 | **Chat** | In the app and on Telegram, one conversation. Reads your Calendar, Gmail and Canvas, searches the web, writes research briefs. |
-| 🩷 **Autopilot** | Spots plans, deadlines, promises and new people in the window you're using, and suggests free times. Asks before doing anything. |
+| 🩷 **Autopilot** | Reads the window you're using (no screenshots kept) and spots meeting requests, events, deadlines, promises and new people. Popups, Telegram and the Inbox, each with an Approve button. Skips private, banking and password windows. |
+| 📥 **Inbox** | Every Autopilot find in one list: **Add to calendar**, **Add to-do**, or three free times from your calendar with a ready-to-send reply. |
+| ✅ **Habits** | Learns how you like to schedule things from your calendar, PC time and taps. Only habits you keep are used. |
 | 🟠 **Email** | Sorts Gmail, pings you about urgent mail, saves reply drafts in your style (you send them), suggests inbox clean-ups. |
 | 🟣 **People** | Remembers people you meet: follow-ups, birthdays, who's coming to your events, "who do I know at…?". |
 | 🟢 **Track** | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders. |
 | 🔬 **Research** | **Ctrl+Alt+R** or the Research page: briefs with sources and APA references, as Markdown and PDF. |
 | 🧩 **Screen Solve** | **Ctrl+Alt+A**: drag a box around a question and get the answer first, then the steps. |
+| ⏰ **Reminders** | To-do and event reminders, a 9 AM briefing and a 9 PM wrap-up, quiet hours 11 PM to 8 AM. |
+| ⌨️ **Hotkeys** | Summarize, explain, define, research, solve and "who is this?" on highlighted text, from any app. |
+| 📚 **Library & memory** | Answers from your own files and research briefs, remembers facts about you, searches all old chats. |
+| 🎓 **Canvas** | What's due, announcements and grades (read-only), with alerts before work is due. |
+| 📱 **Telegram & texts** | Chat and approve from your phone, send photos to add events, text people through Phone Link after you approve. |
 | **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
 | **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 25 s after starting, and it closes everything it started when you turn it off. |
 
 <p>
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/email.png" alt="Email page (demo data)" width="49%">
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/people.png" alt="People page (demo data)" width="49%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/inbox.png" alt="Inbox page (demo data)" width="49%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/habits.png" alt="Habits page (demo data)" width="49%">
 </p>
 
 ## ▌Needs
