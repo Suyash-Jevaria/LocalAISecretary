@@ -20,6 +20,19 @@ a{color:var(--ink)}button,select{font:11px var(--mono);letter-spacing:.14em;text
 .k{font:10px var(--mono);letter-spacing:.26em;color:var(--mid);text-transform:uppercase}
 """
 
+# The shared look (design B): soft dark, one color per kind of thing. "html body x" outranks each page's own "x" rules.
+THEME_CSS = """
+:root{--bg:#0e1116;--panel:#161a21;--panel2:#1c2129;--edge:#262c35;--ink:#e9edf2;--mid:#9aa4b0;--dim:#5d6672;
+ --cal:#4da3ff;--due:#ffb84d;--todo:#5fd38d;--ppl:#b48cff;--ask:#ff6b8b;--line:#262c35;--line2:#3a424d}
+html body{background:var(--bg);color:var(--ink)}
+html body button,html body select{font:600 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--ink);
+ background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:7px 14px}
+html body button:hover,html body select:hover{border-color:var(--ink)}
+html body textarea,html body input{background:var(--panel)!important;color:var(--ink);border:1px solid var(--line2);border-radius:8px}
+html body .bar{background:var(--bg)}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#2a313a;border-radius:5px}
+"""
+
 BASE_CSS += """
 .prog{margin:14px 0 4px}.prog .ph{display:flex;justify-content:space-between;align-items:baseline;font:11px var(--mono);
  letter-spacing:.14em;color:var(--mid)}.prog .pct{font:600 22px var(--mono);letter-spacing:.04em;color:var(--ink)}
@@ -188,7 +201,7 @@ def research_doc(rid, v=None, printing=False):
     busy = rec["status"] in ("queued", "running", "saving")
     if not rec["versions"]:
         failed = rec["status"] == "failed"
-        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Researching…</title><style>{DOC_CSS}</style></head>
+        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Researching…</title><style>{DOC_CSS}{THEME_CSS}</style></head>
 <body><div class="bar"><span class="logo">RESEARCH</span><span class="sp"></span><a href="/research"><button>All briefs</button></a></div>
 <div class="wait"><div class="k">{'Failed' if failed else 'Researching'}</div><h2 style="margin:6px 0">{E(rec['topic'])}</h2>
 <div class="prog" id="prog"></div>
@@ -198,7 +211,7 @@ progSet(document.getElementById("prog"), REC);{'' if failed else _POLL}</script>
     ver = next((x for x in rec["versions"] if str(x["v"]) == str(v)), rec["versions"][-1])
     opts = "".join(f'<option value="{x["v"]}"{" selected" if x is ver else ""}>Version {x["v"]} · {E(x["created"][5:])}</option>'
                    for x in rec["versions"])
-    parts = [f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{E(ver['title'])}</title><style>{DOC_CSS}</style></head>
+    parts = [f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{E(ver['title'])}</title><style>{DOC_CSS}{THEME_CSS}</style></head>
 <body class="{'print' if printing else ''}"><div class="bar"><span class="logo">RESEARCH</span><select id="ver">{opts}</select>
 <a href="/research/{rid}/file?v={ver['v']}&kind=pdf" target="_blank"><button>PDF</button></a>
 <a href="/research/{rid}/file?v={ver['v']}&kind=md" target="_blank"><button>Markdown</button></a>
@@ -389,10 +402,28 @@ listen(cur);
 def solve_window():
     """The one Screen Solve window (app/ui/solve.html) with the popup styles."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "solve.html"), encoding="utf-8") as f:
-        return f.read().replace("/*CSS*/", QUICK_CSS, 1)
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
 
 
 def images_window():
     """The Image maker window (app/ui/images.html) with the popup styles."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "images.html"), encoding="utf-8") as f:
-        return f.read().replace("/*CSS*/", QUICK_CSS, 1)
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
+
+
+def autopilot_window():
+    """The Autopilot window (app/ui/autopilot.html) with the popup styles."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "autopilot.html"), encoding="utf-8") as f:
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
+
+
+def suggest_window():
+    """Autopilot suggestions (app/ui/suggest.html) with the popup styles."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "suggest.html"), encoding="utf-8") as f:
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
+
+
+def habits_window():
+    """Learned habits (app/ui/habits.html) with the popup styles."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "habits.html"), encoding="utf-8") as f:
+        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)

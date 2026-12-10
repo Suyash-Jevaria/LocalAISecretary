@@ -91,6 +91,38 @@ def image_history():
     return {"count": len(jobs) + len(pic_lines), "file": name}
 
 
+def autopilot_history():
+    """Autopilot: the screen notes and the app/window log go to a file in the Recycle Bin, then out of the app."""
+    from . import db, watcher
+    notes = db.q("SELECT ts, app, title, text FROM screen_notes ORDER BY id")
+    acts = db.q("SELECT start, end, app, title, seconds FROM activity ORDER BY id")
+    finds = db.q("SELECT ts, kind, title, details, status FROM findings ORDER BY id")
+    habs = db.q("SELECT status, text, rule FROM habits ORDER BY id")
+    if not notes and not acts and not finds and not habs:
+        return {"count": 0, "file": None}
+    out = ["Autopilot findings\n"] + [f"[{r['ts']}] {r['kind']} ({r['status']}): {r['title']}\n{r['details']}\n"
+                                      for r in finds]
+    out.append("\n\nLearned habits\n")
+    out += [f"[{r['status']}] {r['text']}\n" for r in habs]
+    out.append("\n\nAutopilot screen notes\n")
+    for r in notes:
+        out.append(f"\n[{r['ts']}] {r['app']} - {r['title']}\n{r['text']}\n")
+    out.append("\n\nApps and windows\n")
+    for r in acts:
+        out.append(f"{r['start']} to {r['end'][11:]} ({r['seconds'] // 60} min) {r['app']} - {r['title']}\n")
+    name = _save_and_recycle("Secretary autopilot notes", "".join(out))
+    db.run("DELETE FROM screen_notes")
+    db.run("INSERT INTO screen_fts(screen_fts) VALUES('rebuild')")
+    db.run("DELETE FROM activity")
+    db.run("DELETE FROM findings")
+    db.run("DELETE FROM habits")                         # habits are learned from the same Autopilot history
+    db.run("DELETE FROM kv WHERE key='work_logs'")        # daily work logs are built from the window history
+    watcher.forget()
+    _compact()
+    config.log(f"autopilot notes deleted ({len(notes)} notes, {len(acts)} app stretches; sent to the Recycle Bin)")
+    return {"count": len(notes) + len(acts) + len(finds) + len(habs), "file": name}
+
+
 def _compact():
     """Rewrite the database so deleted messages don't linger inside the file."""
     from . import db

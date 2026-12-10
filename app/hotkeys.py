@@ -1,6 +1,7 @@
 """Global hotkeys on highlighted text (any app):
   Ctrl+Alt+S  summarize      Ctrl+Alt+E  explain      Ctrl+Alt+D  define      Ctrl+Alt+R  research brief
   Ctrl+Alt+A  Screen Solve: drag a box on the screen (Enter = whole screen); Qwen4 answers what's in it.
+  Ctrl+Alt+W  Autopilot: read the window in front right now (plans, deadlines, promises), even when it's off.
 The text is copied with a simulated Ctrl+C; whatever was on the clipboard before is put back afterwards."""
 import ctypes
 import ctypes.wintypes as wt
@@ -33,7 +34,7 @@ kernel32.GlobalAlloc.restype = wt.HGLOBAL
 kernel32.GlobalAlloc.argtypes = [wt.UINT, ctypes.c_size_t]
 user32.GetAsyncKeyState.restype = ctypes.c_short
 
-KEYS = {ord("S"): "summarize", ord("E"): "explain", ord("D"): "define", ord("R"): "research", ord("A"): "solve"}
+KEYS = {ord("S"): "summarize", ord("E"): "explain", ord("D"): "define", ord("R"): "research", ord("A"): "solve", ord("W"): "watch", ord("P"): "person"}
 TITLES = {"summarize": "Summary", "explain": "Explanation", "define": "Definition"}
 PROMPTS = {
     "summarize": "Summarize this text for a student: the main point first, then 3-6 short '- ' bullets with the key details. "
@@ -324,7 +325,13 @@ def stash(text):
 def _on_hotkey(kind):
     if kind == "solve":
         return screen_solve()
+    if kind == "watch":                       # Autopilot: read the window in front right now
+        from . import watcher
+        return watcher.read_now()
     text = copy_selection()
+    if kind == "person":                      # People: "who is this?" for the highlighted name
+        from . import people
+        return people.who_is(text)
     if kind == "research":
         window.open_app(f"{config.APP_URL}/research/new" + (f"?id={stash(text[:4000])}" if text else ""), (640, 520))
         return

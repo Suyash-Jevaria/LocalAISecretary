@@ -1,103 +1,408 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Secretary</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/theme.css">
 <style>
- :root { --bg:#000; --ink:#f2f2f2; --mid:#9a9a9a; --dim:#5a5a5a; --line:#1f1f1f; --line2:#3a3a3a;
+ /* Design B: icon sidebar, Today tiles, one color per kind of thing:
+    blue = calendar, orange = deadlines, green = to-dos, purple = people, pink = needs you */
+ :root { --bg:#0e1116; --panel:#161a21; --panel2:#1c2129; --edge:#262c35; --ink:#e9edf2; --mid:#9aa4b0; --dim:#5d6672;
+         --line:#262c35; --line2:#3a424d; --cal:#4da3ff; --due:#ffb84d; --todo:#5fd38d; --ppl:#b48cff; --ask:#ff6b8b; --mail:#ff8f6b;
          --mono:"Cascadia Code","Cascadia Mono",Consolas,monospace; --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
  * { box-sizing:border-box; }
- html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 var(--sans); }
- body { display:flex; flex-direction:column; }
- button, select { font:11px var(--mono); color:var(--ink); background:#000; border:1px solid var(--line2); padding:6px 10px; cursor:pointer;
-                  text-transform:uppercase; letter-spacing:.14em; }
+ html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 var(--sans); }
+ body { display:flex; overflow:hidden; }
+ button, select { font:600 14px var(--sans); color:var(--ink); background:var(--panel2); border:1px solid var(--line2);
+                  border-radius:8px; padding:7px 14px; cursor:pointer; }
  button:hover, select:hover { border-color:var(--ink); }
- header { display:flex; align-items:center; gap:8px; padding:12px 20px; border-bottom:1px solid var(--line); }
- .logo { font:600 13px var(--mono); letter-spacing:.45em; margin-right:14px; }
- #status { font:11px var(--mono); color:var(--mid); letter-spacing:.12em; margin-right:auto; }
+ button.main, .yes { background:var(--ink); color:#000; border-color:var(--ink); }
+ button:disabled { opacity:.5; cursor:default; }
+
+ /* ---- sidebar */
+ #side { width:112px; flex:none; background:#0a0c10; display:flex; flex-direction:column; align-items:center; gap:2px; padding:14px 0 12px; overflow-y:auto; }
+ .ic { width:88px; padding:8px 0 7px; border-radius:14px; display:flex; flex-direction:column; align-items:center; gap:5px; flex:none;
+       font-size:13px; font-weight:600; color:#7d8794; position:relative; cursor:pointer; user-select:none; }
+ .ic:hover { color:var(--ink); background:#141920; }
+ .ic i { width:28px; height:28px; border-radius:9px; background:var(--c); opacity:.35; transition:opacity .15s; }
+ .ic.on { background:#1a2029; color:#fff; } .ic.on i, .ic:hover i { opacity:1; }
+ .ic .n { position:absolute; top:4px; right:10px; background:var(--ask); color:#000; font-size:12px; font-weight:800;
+          padding:0 7px; border-radius:10px; line-height:19px; }
+ .ic .n:empty { display:none; }
+ #sidest { margin-top:auto; font-size:11px; color:var(--dim); text-align:center; line-height:1.5; padding:0 6px; }
+ #sidest b { display:block; font-size:12px; }
+ #sidest .on { color:var(--todo); } #sidest .pz { color:var(--due); } #sidest .off { color:var(--dim); }
+
+ #pages { flex:1; min-width:0; position:relative; }
+ .page { position:absolute; inset:0; display:none; flex-direction:column; }
+ .page.on { display:flex; }
+ .page iframe { flex:1; border:0; width:100%; background:var(--bg); }
+ .ph { font:700 12px var(--mono); letter-spacing:.22em; color:var(--mid); text-transform:uppercase; }
+ h1 { font-size:34px; margin:0; font-weight:700; }
+
+ /* ---- Today */
+ #p-today { padding:30px 40px 24px; gap:22px; overflow-y:auto; }
+ .ttop { display:flex; align-items:baseline; gap:16px; }
+ .ttop span { color:var(--mid); font-size:18px; } .ttop .ap { margin-left:auto; font-size:15px; font-weight:700; }
+ .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; flex:none; }
+ .tile { border-radius:16px; padding:18px 20px; min-height:136px; display:flex; flex-direction:column; justify-content:space-between;
+         background:linear-gradient(150deg,var(--c) -130%,var(--panel) 70%); border:1px solid var(--edge); border-top:5px solid var(--c);
+         cursor:pointer; transition:transform .1s; }
+ .tile:hover { transform:translateY(-2px); } .tile.sel { outline:2px solid var(--c); outline-offset:2px; }
+ .tile .k { font:700 12px var(--mono); letter-spacing:.2em; color:var(--c); }
+ .tile .v { font-size:44px; font-weight:800; line-height:1.1; } .tile .d { color:var(--mid); font-size:14px; }
+ .wide { display:flex; gap:16px; flex:1; min-height:320px; }
+ .panel { background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:18px 20px; display:flex;
+          flex-direction:column; gap:10px; overflow-y:auto; }
+ .panel.l { flex:1.25; } .panel.r { flex:.85; }
+ .it { display:flex; gap:14px; align-items:center; padding:12px 14px; border-radius:12px; background:var(--panel2); }
+ .it.past { opacity:.45; }
+ .chip { font:700 12px var(--mono); padding:4px 9px; border-radius:6px; color:#000; background:var(--c); flex:none; min-width:58px; text-align:center; }
+ .it .g { flex:1; min-width:0; } .it .t { font-size:17px; font-weight:600; }
+ .it .s { color:var(--mid); font-size:14px; overflow:hidden; text-overflow:ellipsis; }
+ .it .bs { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; max-width:55%; }
+ .none { color:var(--dim); font-size:15px; padding:8px 2px; }
+ .ask { display:flex; gap:10px; flex:none; max-width:none; width:100%; margin:0; }
+ .ask input { flex:1; background:var(--panel); border:1px solid var(--line2); border-radius:14px; padding:16px 20px;
+              font:18px var(--sans); color:var(--ink); outline:none; }
+ .ask input:focus { border-color:var(--cal); }
+
+ /* ---- Chat (unchanged behaviour, new look) */
+ #p-chat header { display:flex; align-items:center; gap:8px; padding:12px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+ .logo { font:700 13px var(--mono); letter-spacing:.3em; margin-right:10px; color:var(--mid); }
+ #status { font:12px var(--mono); color:var(--mid); letter-spacing:.08em; margin-right:auto; }
  #status::before { content:"○"; margin-right:7px; }
- #status.ready::before { content:"●"; color:var(--ink); }
- main { flex:1; overflow-y:auto; }
- #chat { max-width:780px; margin:0 auto; padding:26px 20px 40px; }
- .m { margin:0 0 24px; }
- .who { font:10px var(--mono); letter-spacing:.26em; color:var(--dim); margin-bottom:4px; text-transform:uppercase; }
+ #status.ready::before { content:"●"; color:var(--todo); }
+ #p-chat main { flex:1; overflow-y:auto; }
+ #chat { max-width:820px; margin:0 auto; padding:26px 24px 40px; }
+ .m { margin:0 0 22px; }
+ .who { font:11px var(--mono); letter-spacing:.2em; color:var(--dim); margin-bottom:4px; text-transform:uppercase; }
  .m.user .body { color:var(--mid); }
- .m.ai { border-left:1px solid var(--line2); padding-left:14px; }
+ .m.ai { border-left:3px solid var(--cal); padding-left:14px; }
  .body { white-space:pre-wrap; word-wrap:break-word; }
- .body a { color:var(--ink); text-decoration:underline; text-underline-offset:3px; }
- .meta { font:11px var(--mono); color:var(--dim); margin-top:6px; letter-spacing:.06em; }
+ .body a { color:var(--cal); text-underline-offset:3px; }
+ .meta { font:11px var(--mono); color:var(--dim); margin-top:6px; letter-spacing:.04em; }
  .cursor::after { content:"▍"; }
- .empty { color:var(--dim); font:12px var(--mono); letter-spacing:.3em; text-align:center; margin-top:20vh; }
- footer { border-top:1px solid var(--line); padding:14px 20px 16px; }
- form { max-width:780px; margin:0 auto; display:flex; gap:10px; align-items:flex-end; }
- textarea { flex:1; resize:none; background:#000; color:var(--ink); border:1px solid var(--line2); padding:10px 12px; font:15px/1.5 var(--sans);
-            outline:none; max-height:200px; }
- textarea:focus { border-color:var(--ink); }
- #send { padding:12px 16px; background:var(--ink); color:#000; border-color:var(--ink); font-weight:600; }
- #send:disabled { background:#000; color:var(--dim); border-color:var(--line2); cursor:default; }
- #drawer { position:fixed; top:54px; right:0; bottom:0; width:340px; background:#000; border-left:1px solid var(--line2); overflow-y:auto;
-           padding:6px 18px 30px; display:none; }
+ .empty { color:var(--dim); font:13px var(--mono); letter-spacing:.3em; text-align:center; margin-top:20vh; }
+ #p-chat footer { border-top:1px solid var(--line); padding:14px 24px 16px; }
+ form { max-width:820px; margin:0 auto; display:flex; gap:10px; align-items:flex-end; }
+ textarea { flex:1; resize:none; background:var(--panel); color:var(--ink); border:1px solid var(--line2); border-radius:12px;
+            padding:12px 14px; font:16px/1.5 var(--sans); outline:none; max-height:200px; }
+ textarea:focus { border-color:var(--cal); }
+ #send { padding:12px 18px; background:var(--ink); color:#000; border-color:var(--ink); }
+ #send:disabled { background:var(--panel2); color:var(--dim); border-color:var(--line2); }
+ #drawer { position:absolute; top:58px; right:0; bottom:0; width:340px; background:var(--panel); border-left:1px solid var(--line2);
+           overflow-y:auto; padding:6px 18px 30px; display:none; z-index:3; }
  #drawer.open { display:block; }
- #drawer h2 { font:11px var(--mono); letter-spacing:.24em; color:var(--mid); margin:18px 0 8px; text-transform:uppercase; font-weight:400; }
+ #drawer h2 { font:12px var(--mono); letter-spacing:.2em; color:var(--mid); margin:18px 0 8px; text-transform:uppercase; font-weight:400; }
  #drawer ul { list-style:none; margin:0; padding:0; }
- #drawer li { display:flex; gap:6px; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
+ #drawer li { display:flex; gap:6px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
  #drawer li span { flex:1; }
- #drawer li button { padding:0 6px; border:0; color:var(--dim); font-size:12px; }
+ #drawer li button { padding:0 6px; border:0; background:none; color:var(--dim); }
  #drawer li button:hover { color:var(--ink); }
  #drawer .none { color:var(--dim); font:12px var(--mono); }
- #approvals { max-width:780px; margin:0 auto; }
- .card { border:1px solid var(--ink); padding:12px 14px; margin:0 0 12px; }
- .card .k { font:10px var(--mono); letter-spacing:.26em; color:var(--mid); margin-bottom:4px; }
+ #approvals { max-width:820px; margin:0 auto; }
+ .card { border:1px solid var(--edge); border-left:6px solid var(--ask); border-radius:12px; background:var(--panel); padding:14px 16px; margin:0 0 12px; }
+ .card .k { font:11px var(--mono); letter-spacing:.2em; color:var(--ask); margin-bottom:4px; }
  .card .s { font-weight:600; }
- .card pre { white-space:pre-wrap; font:13px/1.5 var(--sans); color:var(--mid); margin:6px 0 10px; max-height:240px; overflow-y:auto; }
+ .card pre { white-space:pre-wrap; font:14px/1.5 var(--sans); color:var(--mid); margin:6px 0 10px; max-height:240px; overflow-y:auto; }
  .card .row { display:flex; gap:8px; }
- .card .yes { background:var(--ink); color:#000; border-color:var(--ink); font-weight:600; }
- #google.off, #canvas.off { border-color:var(--ink); }
- #cpanel { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:flex-start; justify-content:center; z-index:5; }
- #cpanel.open { display:flex; }
- #cpanel .box { margin-top:70px; width:min(520px,92vw); background:#000; border:1px solid var(--ink); padding:18px 20px; }
- #cpanel .k { font:10px var(--mono); letter-spacing:.26em; color:var(--mid); margin-bottom:6px; }
- #cpanel .st { font-weight:600; margin-bottom:4px; }
- #cpanel .sub { font:12px var(--mono); color:var(--dim); margin-bottom:14px; }
- #cpanel label { display:block; font:10px var(--mono); letter-spacing:.2em; color:var(--mid); margin:12px 0 4px; text-transform:uppercase; }
- #cpanel input { width:100%; background:#000; color:var(--ink); border:1px solid var(--line2); padding:9px 10px; font:14px var(--sans); outline:none; }
- #cpanel input:focus { border-color:var(--ink); }
- #cpanel .help { font-size:12px; color:var(--dim); margin-top:6px; }
- #cpanel .err { color:#ff8a80; font-size:13px; margin-top:10px; min-height:1em; }
- #cpanel .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
- #cpanel .yes { background:var(--ink); color:#000; border-color:var(--ink); font-weight:600; }
- #cpanel .right { margin-left:auto; }
  #rstrip { border-bottom:1px solid var(--line); }
  #rstrip:empty { display:none; }
- .rj { max-width:780px; margin:0 auto; padding:9px 20px; display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px;
-       align-items:center; cursor:pointer; font:11px var(--mono); letter-spacing:.1em; color:var(--mid); }
+ .rj { max-width:820px; margin:0 auto; padding:9px 24px; display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px;
+       align-items:center; cursor:pointer; font:12px var(--mono); letter-spacing:.06em; color:var(--mid); }
  .rj:hover { color:var(--ink); }
  .rj .t { color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
  .rj .pct { font-weight:600; color:var(--ink); }
- .rj .pt { grid-column:1 / -1; position:relative; height:6px; border:1px solid var(--line2); padding:1px; overflow:hidden; }
- .rj .pf { height:100%; transition:width 1.4s linear; background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 7px); }
+ .rj .pt { grid-column:1 / -1; position:relative; height:8px; border:1px solid var(--line2); border-radius:4px; padding:1px; overflow:hidden; }
+ .rj .pf { height:100%; transition:width 1.4s linear; background:repeating-linear-gradient(90deg,var(--cal) 0 5px,transparent 5px 7px); }
  .rj .pt::after { content:""; position:absolute; top:0; bottom:0; width:50px; left:-50px;
                   background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent); animation:sweep 2.2s linear infinite; }
  @keyframes sweep { to { left:100%; } }
  .rj .ps { grid-column:1 / -1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- ::-webkit-scrollbar { width:8px; } ::-webkit-scrollbar-thumb { background:#222; }
+
+ /* ---- Inbox */
+ #p-inbox { overflow-y:auto; padding:30px 40px; }
+ #inbox { max-width:900px; width:100%; margin:0 auto; }
+ .ib-auto { background:var(--panel); border:1px solid var(--edge); border-radius:14px; padding:14px 16px; margin:16px 0;
+            display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+ .ib-auto .s { flex:1 1 100%; color:var(--mid); font-size:14px; } .ib-auto .s b { color:var(--ink); }
+ .ib-card { background:var(--panel); border:1px solid var(--edge); border-left:6px solid var(--c, var(--line2)); border-radius:12px;
+            padding:14px 16px; margin:10px 0; }
+ .ib-card.done { opacity:.5; }
+ .ib-card .lbl { font:700 12px var(--mono); letter-spacing:.12em; color:var(--c, var(--mid)); text-transform:uppercase; }
+ .ib-card .unsure { color:var(--due); }
+ .ib-card .t { font-size:18px; font-weight:600; margin:4px 0; }
+ .ib-card .x { color:var(--ink); font-size:15px; } .ib-card .seen { color:var(--dim); font-size:13px; margin-top:4px; }
+ .ib-card .reply { border-left:3px solid var(--line2); padding:4px 10px; margin:8px 0; color:var(--mid); font-size:14px; }
+ .ib-btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+ button.go { border-color:var(--todo); color:var(--todo); }
+ .ib-empty { color:var(--dim); font-size:15px; margin:18px 0; }
+ .k-sch { --c:var(--ask); } .k-event { --c:var(--cal); } .k-deadline { --c:var(--due); } .k-task { --c:var(--todo); } .k-habit { --c:var(--todo); }
+
+ /* ---- People (purple) */
+ #p-people { padding:28px 40px; overflow-y:auto; gap:14px; }
+ .ptop { display:flex; align-items:center; gap:14px; } #pcount { color:var(--mid); font-size:16px; }
+ #pq { flex:1; background:var(--panel); border:1px solid var(--line2); border-radius:12px; padding:12px 16px; font:16px var(--sans);
+       color:var(--ink); outline:none; } #pq:focus { border-color:var(--ppl); }
+ .pfil { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+ .pfil button.on { background:var(--ppl); color:#000; border-color:var(--ppl); }
+ #ptags { display:flex; gap:6px; flex-wrap:wrap; margin-left:8px; }
+ .tag { font-size:12px; padding:3px 10px; border-radius:20px; background:#b48cff22; color:#d4bfff; border:1px solid #b48cff44; cursor:pointer; }
+ .tag.on { background:var(--ppl); color:#000; }
+ #pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px; }
+ .pc { background:var(--panel); border:1px solid var(--edge); border-top:4px solid var(--ppl); border-radius:14px; padding:16px;
+       cursor:pointer; display:flex; flex-direction:column; gap:8px; transition:transform .1s; }
+ .pc:hover { transform:translateY(-2px); border-color:#b48cff66; }
+ .pc .hd { display:flex; gap:12px; align-items:center; }
+ .av { width:46px; height:46px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+       font-weight:800; font-size:18px; color:#000; background:var(--c); background-size:cover; background-position:center; }
+ .pc .nm { font-size:17px; font-weight:700; } .pc .sb { color:var(--mid); font-size:14px; }
+ .pc .br { color:var(--mid); font-size:13px; line-height:1.45; }
+ .pc .tg { display:flex; gap:5px; flex-wrap:wrap; }
+ .fl { font-size:11px; font-weight:800; padding:2px 7px; border-radius:5px; background:var(--ppl); color:#000; margin-left:auto; }
+ #pdup .ib-card { --c:var(--ppl); }
+ #pdet { position:fixed; top:0; right:0; bottom:0; width:min(520px,100vw); background:var(--panel); border-left:1px solid var(--line2);
+         z-index:6; overflow-y:auto; padding:22px 24px 40px; display:none; box-shadow:-20px 0 40px #0008; }
+ #pdet.open { display:block; }
+ #pdet .hd { display:flex; gap:14px; align-items:center; margin-bottom:12px; } #pdet .av { width:64px; height:64px; font-size:24px; }
+ #pdet h2 { margin:0; font-size:24px; } #pdet .x { margin-left:auto; }
+ #pdet .acts { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px; }
+ #pdet label { display:block; font:11px var(--mono); letter-spacing:.14em; color:var(--mid); margin:10px 0 3px; text-transform:uppercase; }
+ #pdet input, #pdet select { width:100%; background:var(--bg); border:1px solid var(--line2); border-radius:8px; padding:8px 10px;
+         font:15px var(--sans); color:var(--ink); }
+ #pdet .two { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+ #pdet .fact { display:flex; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
+ #pdet .fact span { flex:1; } #pdet .fact small { color:var(--dim); white-space:nowrap; }
+ #pdet .fact button { padding:0 6px; border:0; background:none; color:var(--dim); }
+ #pdet .draft { border-left:3px solid var(--ppl); padding:8px 12px; background:var(--bg); border-radius:6px; margin:8px 0; }
+ #padd { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:flex-start; justify-content:center; z-index:7; }
+ #padd.open { display:flex; }
+ #padd .box { margin-top:80px; width:min(640px,94vw); background:var(--panel); border:1px solid var(--line2); border-top:4px solid var(--ppl);
+              border-radius:16px; padding:22px 24px; display:flex; flex-direction:column; gap:12px; }
+ #padd h2 { margin:0; }
+ #pdrop { border:2px dashed var(--line2); border-radius:12px; padding:16px; color:var(--mid); text-align:center; font-size:14px; }
+ #pdrop.over { border-color:var(--ppl); color:var(--ink); } #pdrop label { color:var(--ppl); cursor:pointer; text-decoration:underline; }
+ #pmsg { color:var(--mid); font-size:14px; min-height:1.2em; white-space:pre-wrap; } #padd .row { display:flex; gap:8px; }
+ /* ---- Track (green) */
+ #p-track { padding:28px 40px; overflow-y:auto; gap:14px; } #tstat { color:var(--mid); font-size:15px; }
+ .tw .mcol .mbox { gap:10px; }
+ .tm { border-left:4px solid var(--cal); padding:6px 12px; display:flex; flex-direction:column; gap:3px; }
+ .tm .t { font-weight:700; font-size:15px; } .tm .s { color:var(--mid); font-size:13px; }
+ .tm .acts { display:flex; gap:8px; margin-top:4px; } .tm button { padding:4px 10px; font-size:13px; }
+ .hb { display:grid; grid-template-columns:minmax(0,1fr) 70px; gap:10px; align-items:center; font-size:14px; }
+ .hb .tr { height:10px; border-radius:5px; background:var(--panel2); overflow:hidden; margin-top:3px; }
+ .hb .tr i { display:block; height:100%; background:var(--todo); }
+ .hb small { color:var(--mid); text-align:right; }
+ .bars { display:flex; gap:10px; align-items:flex-end; height:130px; }
+ .bars .b { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; justify-content:flex-end; font-size:12px; color:var(--mid); }
+ .bars .b i { width:100%; max-width:46px; background:var(--todo); border-radius:6px 6px 2px 2px; min-height:2px; }
+ /* ---- Email (coral) */
+ #p-email { padding:28px 40px; overflow-y:auto; gap:14px; }
+ #mstat { color:var(--mid); font-size:15px; }
+ .mlock { font-size:14px; color:var(--mid); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+ .mwrap { display:grid; grid-template-columns:1fr 340px; gap:20px; align-items:start; }
+ .mcol { display:flex; flex-direction:column; gap:12px; min-width:0; }
+ .mfil button.on { background:var(--mail); color:#000; border-color:var(--mail); }
+ .me { background:var(--panel); border:1px solid var(--line); border-left:5px solid var(--c, var(--line2)); border-radius:12px; padding:12px 16px; }
+ .me.u { --c:var(--due); } .me.r { --c:var(--mail); } .me.dim { opacity:.55; }
+ .me .top { display:flex; gap:10px; align-items:baseline; } .me .mwho { font-weight:700; font-size:16px; }
+ .me .when { margin-left:auto; color:var(--dim); font-size:13px; white-space:nowrap; }
+ .me .sj { font-size:15px; margin-top:2px; } .me .sm { color:var(--mid); font-size:14px; margin-top:4px; }
+ .me .chips { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; align-items:center; }
+ .me .chip { font:700 11px var(--mono); padding:3px 8px; border-radius:6px; background:var(--panel2); color:var(--mid); }
+ .me .chip.u { background:var(--due); color:#000; } .me .chip.d { background:var(--mail); color:#000; }
+ .me .chips button { padding:4px 10px; font-size:13px; } .me .chips .sp { flex:1; }
+ .mside { display:flex; flex-direction:column; gap:14px; }
+ .mbox { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
+ .mbox h3 { margin:0; font-size:15px; } .mbox .s { color:var(--mid); font-size:14px; white-space:pre-wrap; }
+ .mbox label { font-size:13px; color:var(--mid); } .mbox .ck { display:flex; gap:8px; align-items:flex-start; color:var(--fg); font-size:14px; }
+ .mbox .ln { display:flex; gap:8px; align-items:center; font-size:14px; } .mbox .ln span { flex:1; }
+ .mbox .ln button { padding:3px 9px; font-size:12px; }
+ /* ---- Hotkeys cheat sheet */
+ #keys { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:flex-start; justify-content:center; z-index:8; }
+ #keys.open { display:flex; }
+ #keys .box { margin-top:70px; width:min(640px,94vw); background:var(--panel); border:1px solid var(--line2); border-radius:16px; padding:22px 24px; }
+ #keys h2 { margin:0 0 14px; } #keys h2 span { font-size:14px; color:var(--mid); font-weight:400; margin-left:8px; }
+ .kr { display:flex; align-items:center; gap:16px; padding:11px 14px; border-radius:10px; background:var(--panel2); margin-bottom:8px;
+       border-left:5px solid var(--c); }
+ .kr kbd { font:700 14px var(--mono); background:var(--bg); border:1px solid var(--line2); border-bottom-width:3px; border-radius:7px;
+           padding:4px 10px; white-space:nowrap; min-width:118px; text-align:center; }
+ .kr .t { font-weight:600; font-size:16px; } .kr .s { color:var(--mid); font-size:14px; }
+ #keys .row { display:flex; justify-content:flex-end; margin-top:8px; }
+ /* ---- Settings */
+ #p-settings { overflow-y:auto; padding:30px 40px; }
+ .sset { max-width:900px; width:100%; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+ .srow { display:flex; align-items:center; gap:16px; padding:14px 18px; background:var(--panel); border:1px solid var(--edge);
+         border-left:5px solid var(--c, var(--line2)); border-radius:10px; }
+ .srow .g { flex:1; } .srow .t { font-size:17px; font-weight:600; } .srow .s { color:var(--mid); font-size:14px; }
+ .sec { font:700 12px var(--mono); letter-spacing:.22em; color:var(--mid); margin:18px 0 4px; }
+ #apframe { height:1500px; flex:none; border-radius:12px; }
+ #google.off, #canvas.off { border-color:var(--due); color:var(--due); }
+
+ /* ---- Canvas dialog */
+ #cpanel { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:flex-start; justify-content:center; z-index:5; }
+ #cpanel.open { display:flex; }
+ #cpanel .box { margin-top:70px; width:min(520px,92vw); background:var(--panel); border:1px solid var(--line2); border-radius:14px; padding:20px 22px; }
+ #cpanel .k { font:11px var(--mono); letter-spacing:.2em; color:var(--mid); margin-bottom:6px; }
+ #cpanel .st { font-weight:600; margin-bottom:4px; }
+ #cpanel .sub { font:12px var(--mono); color:var(--dim); margin-bottom:14px; }
+ #cpanel label { display:block; font:11px var(--mono); letter-spacing:.16em; color:var(--mid); margin:12px 0 4px; text-transform:uppercase; }
+ #cpanel input { width:100%; background:var(--bg); color:var(--ink); border:1px solid var(--line2); border-radius:8px; padding:9px 10px; font:14px var(--sans); outline:none; }
+ #cpanel input:focus { border-color:var(--cal); }
+ #cpanel .help { font-size:13px; color:var(--dim); margin-top:6px; }
+ #cpanel .err { color:#ff8a80; font-size:13px; margin-top:10px; min-height:1em; }
+ #cpanel .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+ #cpanel .right { margin-left:auto; }
+ ::-webkit-scrollbar { width:10px; } ::-webkit-scrollbar-thumb { background:#2a313a; border-radius:5px; }
 </style></head><body>
-<header>
- <span class="logo">SECRETARY</span><span id="status">OFFLINE</span>
- <select id="think" title="How long Qwen4 thinks before answering"></select>
- <button id="google" title="Google Calendar and Gmail">Google</button>
- <button id="canvas" title="Canvas (read-only)">Canvas</button>
- <button id="imaker" title="Image maker: make pictures on this PC (pauses Qwen4 while it's on)">Images</button>
- <select id="imgmode" title="How Screen Solve (Ctrl+Alt+A) reads your screen"><option value="ocr">Screen: Text only (OCR)</option><option value="image">Screen: Image model</option></select>
- <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
- <button id="lists" title="To-dos, memory and notes">Lists</button>
- <button id="aboutbtn" title="Permanent facts about you">About</button>
- <button id="newchat" title="Fresh conversation. Memory, to-dos and past chats are kept.">New</button>
- <button id="delchat" title="Delete all chat history (saved to a file in the Recycle Bin, so it can be restored)">Delete history</button>
- <button id="quit" title="Turn off the Secretary and Qwen4">Off</button>
-</header>
-<div id="rstrip"></div>
-<main id="scroll"><div id="chat"></div></main>
-<footer><div id="approvals"></div><form id="f"><textarea id="q" rows="1" placeholder="Ask anything" autofocus></textarea><button id="send">Send</button></form></footer>
-<aside id="drawer"></aside>
+
+<nav id="side">
+ <div class="ic on" data-p="today" style="--c:var(--cal)"><i></i>Today</div>
+ <div class="ic" data-p="chat" style="--c:#e9edf2"><i></i>Chat</div>
+ <div class="ic" data-p="inbox" id="inboxbtn" style="--c:var(--ask)"><i></i>Inbox<span class="n" id="ibn"></span></div>
+ <div class="ic" data-p="email" style="--c:var(--mail)"><i></i>Email<span class="n" id="emn" style="background:var(--due)"></span></div>
+ <div class="ic" data-p="people" style="--c:var(--ppl)"><i></i>People<span class="n" id="ppn" style="background:var(--ppl)"></span></div>
+ <div class="ic" data-p="track" style="--c:#7ee2a8"><i></i>Track</div>
+ <div class="ic" data-p="habits" style="--c:var(--todo)"><i></i>Habits</div>
+ <div class="ic" data-p="images" id="imaker" style="--c:#4dd8e6"><i></i><span class="lb">Images</span></div>
+ <div class="ic" data-p="settings" style="--c:#7d8794"><i></i>Settings</div>
+ <div class="ic" id="keysbtn" style="--c:#e9edf2" title="Hotkeys (press ?)"><i></i>Keys</div>
+ <div id="sidest"></div>
+</nav>
+
+<div id="pages">
+ <!-- TODAY -->
+ <section class="page on" id="p-today">
+  <div class="ttop"><h1 id="tday">Today</h1><span id="tdate"></span><span class="ap" id="tap"></span></div>
+  <div class="tiles">
+   <div class="tile" data-f="needs" style="--c:var(--ask)"><div class="k">NEEDS YOU</div><div class="v" id="tv-needs">–</div><div class="d" id="td-needs"></div></div>
+   <div class="tile" data-f="cal" style="--c:var(--cal)"><div class="k">CALENDAR</div><div class="v" id="tv-cal">–</div><div class="d" id="td-cal"></div></div>
+   <div class="tile" data-f="due" style="--c:var(--due)"><div class="k">DEADLINES</div><div class="v" id="tv-due">–</div><div class="d" id="td-due"></div></div>
+   <div class="tile" data-f="todo" style="--c:var(--todo)"><div class="k">TO-DOS</div><div class="v" id="tv-todo">–</div><div class="d" id="td-todo"></div></div>
+  </div>
+  <div class="wide">
+   <div class="panel l"><div class="ph" id="lh">Needs you</div><div id="llist"></div></div>
+   <div class="panel r"><div class="ph">Up next today</div><div id="rlist"></div></div>
+  </div>
+  <form class="ask" id="tf"><input id="tq" placeholder="Ask your Secretary anything…" autocomplete="off"></form>
+ </section>
+
+ <!-- CHAT -->
+ <section class="page" id="p-chat">
+  <header>
+   <span class="logo">CHAT</span><span id="status">OFFLINE</span>
+   <select id="think" title="How long Qwen4 thinks before answering"></select>
+   <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
+   <button id="lists" title="To-dos, memory and notes">Lists</button>
+   <button id="newchat" title="Fresh conversation. Memory, to-dos and past chats are kept.">New chat</button>
+  </header>
+  <div id="rstrip"></div>
+  <main id="scroll"><div id="chat"></div></main>
+  <footer><div id="approvals"></div><form id="f"><textarea id="q" rows="1" placeholder="Ask anything"></textarea><button id="send">Send</button></form></footer>
+  <aside id="drawer"></aside>
+ </section>
+
+ <!-- INBOX -->
+ <section class="page" id="p-inbox"><div id="inbox">
+  <h1>Inbox</h1>
+  <div id="ibauto" class="ib-auto"></div>
+  <div id="ibhabits"></div>
+  <div id="iblist"></div>
+ </div></section>
+
+ <!-- PEOPLE -->
+ <section class="page" id="p-people">
+  <div class="ptop"><h1>People</h1><span id="pcount"></span>
+   <input id="pq" placeholder="Search names, companies, where you met, interests…  (try “Deloitte” or “hiking”)" autocomplete="off">
+   <button class="main" id="paddbtn">+ Add people</button></div>
+  <div class="pfil"><button data-f="all" class="on">All</button><button data-f="important">⭐ Important</button>
+   <button data-f="followup">Follow-ups</button><button data-f="archived">Archived</button><span id="ptags"></span></div>
+  <div id="pdup"></div>
+  <div id="pgrid"></div>
+  <aside id="pdet"></aside>
+  <div id="padd"><div class="box">
+   <h2>Add people</h2>
+   <textarea id="ptext" rows="5" placeholder="Tell me about them, like: Met Priya Shah at the mentorship coffee today. She's an analyst at Deloitte, loves hiking, birthday March 3. I said I'd send her the policy article."></textarea>
+   <div id="pdrop">Or drop a <b>business card photo</b> or your <b>iPhone contacts export (.vcf)</b> here · <label>choose a file<input type="file" id="pfile" accept=".vcf,image/*" hidden></label></div>
+   <div id="pmsg"></div>
+   <div class="row"><button class="main" id="psave">Save</button><button id="pclose">Close</button></div>
+  </div></div>
+ </section>
+
+ <!-- TRACK -->
+ <section class="page" id="p-track">
+  <div class="ptop"><h1>Track</h1><span id="tstat"></span></div>
+  <div class="mwrap tw">
+   <div class="mcol">
+    <div class="mbox"><h3>Next meetings</h3><div id="tmeet"></div></div>
+    <div class="mbox"><h3>Today at the computer</h3><div id="twork"></div></div>
+    <div class="mbox"><h3>Last 7 days</h3><div id="tweek" class="bars"></div></div>
+   </div>
+   <div class="mside">
+    <div class="mbox"><h3>Deadline radar</h3><div id="tdead"></div></div>
+    <div class="mbox"><h3>Subscriptions</h3><div id="tsubs"></div></div>
+    <div class="mbox"><h3>Settings</h3>
+     <label>Travel time to in-person events</label><select id="ttravel"><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option></select>
+     <label>Meeting prep brief</label><select id="tprep"><option value="10">10 min before</option><option value="15">15 min before</option><option value="30">30 min before</option><option value="60">1 hour before</option></select>
+     <label class="ck"><input type="checkbox" id="tmeeton"> Meeting prep, leave-by and join reminders</label>
+     <label class="ck"><input type="checkbox" id="twhere"> "Where was I?" after a 15+ min break</label>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <!-- EMAIL -->
+ <section class="page" id="p-email">
+  <div class="ptop"><h1>Email</h1><span id="mstat"></span><span style="flex:1"></span>
+   <button id="mcheck">Check now</button><button class="main" id="mgmail">Open Gmail</button></div>
+  <div class="mlock">🔒 The Secretary never sends, deletes or trashes email. It only saves reply drafts in Gmail (you send them) and archives promos after you press Approve.</div>
+  <div class="mwrap">
+   <div class="mcol">
+    <div class="pfil mfil"><button data-f="all" class="on">All</button><button data-f="urgent">Urgent</button>
+     <button data-f="reply">Needs reply</button><button data-f="drafted">Drafts ready</button></div>
+    <div id="mlist"></div>
+   </div>
+   <div class="mside">
+    <div class="mbox"><h3>Tidy up</h3><div id="mtidy"></div></div>
+    <div class="mbox"><h3>Bills &amp; subscriptions found</h3><div id="mbills"></div></div>
+    <div class="mbox"><h3>How you write</h3><div id="mstyle" class="s"></div><button id="mrestyle">Re-learn from Sent mail</button></div>
+    <div class="mbox"><h3>Settings</h3>
+     <label>Check Gmail every</label><select id="mmin"><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select>
+     <label>Telegram alerts show</label><select id="mtg"><option value="full">Subject + 1-line summary</option><option value="sender">Sender only</option></select>
+     <label class="ck"><input type="checkbox" id="mdrafts"> Save reply drafts in Gmail automatically (tells you each time)</label>
+     <label class="ck"><input type="checkbox" id="mon"> Watch my inbox</label>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section class="page" id="p-habits"><iframe data-src="/habits" title="Habits"></iframe></section>
+ <section class="page" id="p-images"><iframe data-src="/images" title="Image maker"></iframe></section>
+
+ <!-- SETTINGS -->
+ <section class="page" id="p-settings"><div class="sset">
+  <h1>Settings</h1>
+  <div class="sec">CONNECTIONS</div>
+  <div class="srow" style="--c:var(--cal)"><div class="g"><div class="t">Google Calendar &amp; Gmail</div><div class="s" id="gsub"></div></div><button id="google">Google</button></div>
+  <div class="srow" style="--c:var(--due)"><div class="g"><div class="t">Canvas</div><div class="s">Read-only: assignments, grades, announcements</div></div><button id="canvas">Canvas</button></div>
+  <div class="sec">QWEN4</div>
+  <div class="srow"><div class="g"><div class="t">Screen Solve (Ctrl+Alt+A)</div><div class="s">How it reads your screen</div></div>
+   <select id="imgmode"><option value="ocr">Text only (OCR) · fast</option><option value="image">Image model · sees pictures</option></select></div>
+  <div class="srow" style="--c:var(--ppl)"><div class="g"><div class="t">About me</div><div class="s">Permanent facts about you the Secretary always knows</div></div><button id="aboutbtn">Edit</button></div>
+  <div class="sec">AUTOPILOT</div>
+  <iframe id="apframe" data-src="/autopilot" title="Autopilot settings"></iframe>
+  <div class="sec">HOTKEYS</div>
+  <div id="kset" class="sset"></div>
+  <div class="sec">DANGER ZONE</div>
+  <div class="srow" style="--c:var(--ask)"><div class="g"><div class="t">Delete chat history</div><div class="s">Saved to a file in the Recycle Bin first, so it can be restored</div></div><button id="delchat">Delete history</button></div>
+  <div class="srow" style="--c:var(--ask)"><div class="g"><div class="t">Turn off the Secretary</div><div class="s">Stops the app and Qwen4</div></div><button id="quit">Turn off</button></div>
+ </div></section>
+</div>
+
+<div id="keys"><div class="box">
+ <h2>Hotkeys <span>work in any app · press ? here to open this</span></h2>
+ <div id="klist"></div>
+ <div class="row"><button class="main" id="kclose">Got it</button></div>
+</div></div>
 <div id="cpanel"><div class="box">
  <div class="k">CANVAS · READ-ONLY</div>
  <div class="st" id="cstat"></div><div class="sub" id="csub"></div>
@@ -113,6 +418,29 @@
 </div></div>
 <script>
 const $ = id => document.getElementById(id);
+// ---------------- pages (everything opens inside this one window)
+const PAGES = ["today", "chat", "inbox", "email", "people", "track", "habits", "images", "settings"];
+let page = "today";
+function go(p) {
+  p = ({"/autopilot": "settings", "/habits": "habits", "/images": "images", "/inbox": "inbox", "/email": "email"})[p] || p;
+  if (!PAGES.includes(p)) return;
+  page = p;
+  document.querySelectorAll(".ic").forEach(x => x.classList.toggle("on", x.dataset.p === p));
+  document.querySelectorAll(".page").forEach(x => x.classList.toggle("on", x.id === "p-" + p));
+  $("p-" + p).querySelectorAll("iframe[data-src]").forEach(f => { if (!f.src) f.src = f.dataset.src; });
+  history.replaceState(null, "", "#" + p);
+  if (p === "chat") { toBottom(); q.focus(); }
+  if (p === "today") todayTick();
+  if (p === "inbox") { ibSig = ""; ibTick(); }
+  if (p === "people") { pSig = ""; peopleTick(true); }
+  if (p === "email") { mSig = ""; mailTick(true); }
+  if (p === "track") { trSig = ""; trackTick(true); }
+}
+document.querySelectorAll(".ic").forEach(x => x.onclick = () => go(x.dataset.p));
+addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.go) go(e.data.go); });
+const openPage = p => ["/autopilot", "/habits", "/images", "/inbox"].includes(p) ? go(p)
+  : fetch("/api/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({page: p})});
+
 const chat = $("chat"), scroller = $("scroll"), q = $("q");
 const shown = new Set();      // saved messages already on screen
 const pending = new Set();    // role + text of messages put on screen before they were saved
@@ -218,14 +546,14 @@ function renderApprovals(st) {
 function renderGoogle(st) {
   const g = st.google, b = $("google"); googleState = g;
   b.className = g.connected ? "" : "off";
-  b.textContent = g.connected ? "Google ●" : g.signin === "waiting" ? "Google …" : "Connect Google";
-  b.title = g.connected ? "Connected: " + g.email + " (click to disconnect)" : (g.detail || "Connect Google Calendar and Gmail");
+  b.textContent = g.connected ? "Disconnect" : g.signin === "waiting" ? "Signing in…" : "Connect";
+  $("gsub").textContent = g.connected ? "Connected: " + g.email : (g.detail || "Not connected");
 }
 let canvasState = null;
 function renderCanvas(st) {
   const c = st.canvas, b = $("canvas"); if (!c) return; canvasState = c;
   b.className = c.connected && c.ok !== false ? "" : "off";
-  b.textContent = !c.connected ? "Connect Canvas" : c.ok === false ? "Canvas !" : c.ok ? "Canvas ●" : "Canvas …";
+  b.textContent = !c.connected ? "Connect" : c.ok === false ? "Fix problem" : "Manage";
   b.title = !c.connected ? "Connect Canvas (read-only)" : c.base.replace("https://", "") + " · " + (c.detail || "checking…");
   if ($("cpanel").classList.contains("open")) fillCanvas(false);
 }
@@ -251,20 +579,405 @@ let lastState = null;
 function renderMaker(st) {
   const im = st.images, b = $("imaker"); if (!im) return;
   if (!im.available) { b.style.display = "none"; return; }
-  b.textContent = im.status === "ready" ? "Images ●" : im.status === "starting" || im.status === "stopping" ? "Images …" : "Images";
-  b.style.borderColor = im.status === "ready" ? "#4da3ff" : ""; b.style.color = im.status === "ready" ? "#4da3ff" : "";
+  b.querySelector(".lb").textContent = im.status === "ready" ? "Images ●" : im.status === "starting" || im.status === "stopping" ? "Images …" : "Images";
 }
-$("imaker").onclick = () => window.open("/images", "imagemaker", "width=900,height=900");
+// ---------------- Inbox (Autopilot)
+let ibSig = "", goReq = null;
+const ibPost = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                         body: JSON.stringify(body || {})})).json();
+const ibOpen = on => { if (on) go("inbox"); };
+function renderAutopilot(st) {
+  const a = st.autopilot; if (!a) return;
+  const n = st.inbox || 0;
+  $("ibn").textContent = n ? String(n) : "";
+  $("ppn").textContent = st.people_needs ? String(st.people_needs) : "";
+  $("emn").textContent = st.mail_needs ? String(st.mail_needs) : "";
+  const paused = a.on && a.paused_until;
+  const m = st.model, ready = m.status === "ready" && !m.warming;
+  $("sidest").innerHTML = "";
+  const b = document.createElement("b"); b.className = !a.on ? "off" : paused ? "pz" : "on";
+  b.textContent = !a.on ? "○ Autopilot off" : paused ? "Ⅱ Paused" : "● Watching";
+  $("sidest").append(b, ready ? "Qwen4 ready" : m.status === "paused" ? "Qwen4 paused" : "Qwen4 " + (m.warming ? "warming" : m.status));
+  $("tap").textContent = b.textContent; $("tap").style.color = getComputedStyle(b).color;
+  const g = st.go_req;
+  if (g && g.t) { if (goReq !== null && g.t !== goReq) go(g.page); goReq = g.t; } else if (goReq === null) goReq = 0;
+}
+function ibBtn(text, fn, cls) { const x = document.createElement("button"); x.textContent = text; if (cls) x.className = cls;
+  x.onclick = async () => { x.disabled = true; try { await fn(); } finally { x.disabled = false; ibSig = ""; ibTick(); todayTick(); refresh(); } };
+  return x; }
+function ibEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const KCLS = {schedule_request: "k-sch", event: "k-event", deadline: "k-deadline", task: "k-task"};
+function ibAuto(a) {
+  const box = $("ibauto"); box.innerHTML = "";
+  const s = ibEl("div", "s"), paused = a.on && a.paused_until;
+  s.append(ibEl("b", "", !a.on ? "Autopilot is off" : paused ? "Autopilot is paused" : "Autopilot is watching"), document.createElement("br"));
+  s.append(!a.on ? "Turn it on to catch plans, deadlines and promises on your screen. Ctrl+Alt+W reads the window in front anytime."
+    : paused ? "Paused until " + new Date(a.paused_until).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + "."
+    : (a.skipped ? "Not reading right now (" + a.skipped + ")." : "Reading the window you're using" + (a.last_scan ? ", last at " + a.last_scan : "") + ".")
+      + (a.thinking && a.thinking !== "idle" ? " Qwen4 is " + a.thinking + "…" : "") + " Ctrl+Alt+W reads it right now.");
+  box.append(s);
+  if (!a.on) box.append(ibBtn("Turn on", () => ibPost("/api/autopilot", {on: true}), "main"));
+  else if (paused) box.append(ibBtn("Resume", () => ibPost("/api/autopilot", {pause_minutes: 0}), "main"));
+  else box.append(ibBtn("Pause 1 hour", () => ibPost("/api/autopilot", {pause_minutes: 60})),
+                  ibBtn("Turn off", () => ibPost("/api/autopilot", {on: false})));
+  box.append(ibBtn("Settings", () => go("settings")), ibBtn("Habits", () => go("habits")));
+}
+function habitRows(habits) {
+  const c = ibEl("div", "ib-card k-habit"); c.append(ibEl("div", "lbl", "New habits I noticed"));
+  c.append(ibEl("div", "x", "Only kept habits are used when I suggest times."));
+  for (const h of habits) {
+    const row = ibEl("div", "ib-btns"); row.style.alignItems = "center";
+    const t = ibEl("span", "", h.text); t.style.flex = "1"; t.style.minWidth = "200px";
+    row.append(t, ibBtn("Keep", () => ibPost("/api/habits/decide", {id: h.id, keep: true}), "go"),
+               ibBtn("Skip", () => ibPost("/api/habits/decide", {id: h.id, keep: false})));
+    c.append(row);
+  }
+  return c;
+}
+function ibRender(d) {
+  ibAuto(d.autopilot);
+  const sig = JSON.stringify([d.items, d.habits]); if (sig === ibSig) return; ibSig = sig;
+  const H = $("ibhabits"); H.innerHTML = "";
+  if (d.habits.length) H.append(habitRows(d.habits));
+  const L = $("iblist"); L.innerHTML = "";
+  if (!d.items.length) { L.append(ibEl("div", "ib-empty", "Nothing yet. When someone asks to meet, or you see a deadline or make a promise, it shows up here.")); return; }
+  for (const it of [...d.items].sort((a, b) => b.waiting - a.waiting)) {     // waiting first
+    const c = ibEl("div", "ib-card " + (KCLS[it.kind] || "") + (it.waiting ? "" : " done"));
+    const lbl = ibEl("div", "lbl", it.label + " · " + it.ts.slice(11));
+    if (it.unsure) lbl.append(ibEl("span", "unsure", " · not sure, please check"));
+    c.append(lbl, ibEl("div", "t", it.title));
+    if (it.text && it.waiting) c.append(ibEl("div", "x", it.text));
+    if (it.reply && it.waiting) c.append(ibEl("div", "reply", it.reply));
+    if (it.done) c.append(ibEl("div", "x", it.done));
+    c.append(ibEl("div", "seen", it.seen));
+    const row = ibEl("div", "ib-btns");
+    for (const b of it.buttons) row.append(ibBtn(b.label, async () => {
+      const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) alert(r.text); }, b.main ? "main" : ""));
+    if (it.kind === "schedule_request" && it.waiting)
+      row.append(ibBtn(it.thumb === "up" ? "👍 ✓" : "👍", () => ibPost("/api/inbox/act", {action: "up:" + it.id})),
+                 ibBtn(it.thumb === "down" ? "👎 ✓" : "👎", () => ibPost("/api/inbox/act", {action: "down:" + it.id})));
+    if (row.children.length) c.append(row);
+    L.append(c);
+  }
+}
+async function ibTick() { if (page !== "inbox") return;
+  try { ibRender(await (await fetch("/api/inbox")).json()); } catch (e) {} }
+setInterval(ibTick, 3000);
+
+// ---------------- Today
+let tFilter = "needs", tData = null, tSig = "";
+const CHIP = {email: ["EMAIL", "--due"], person_same: ["PERSON", "--ppl"], person_followup: ["FOLLOW UP", "--ppl"], schedule_request: ["MEET", "--ask"], event: ["EVENT", "--cal"], deadline: ["DUE", "--due"], task: ["TO-DO", "--todo"]};
+function row(chip, color, title, sub, buttons, past) {
+  const r = ibEl("div", "it" + (past ? " past" : ""));
+  const c = ibEl("span", "chip", chip); c.style.setProperty("--c", "var(" + color + ")");
+  const g = ibEl("div", "g"); g.append(ibEl("div", "t", title)); if (sub) g.append(ibEl("div", "s", sub));
+  r.append(c, g);
+  if (buttons && buttons.length) { const bs = ibEl("div", "bs"); buttons.forEach(b => bs.append(b)); r.append(bs); }
+  return r;
+}
+function todayRender(d) {
+  $("tday").textContent = d.date; $("tdate").textContent = d.date_long + (d.needs.n ? " · " + d.needs.n + (d.needs.n === 1 ? " thing needs" : " things need") + " you" : " · all clear");
+  const set = (k, v, t) => { $("tv-" + k).textContent = v; $("td-" + k).textContent = t; };
+  set("needs", d.needs.n, d.needs.n ? [d.needs.times ? d.needs.times + " time" + (d.needs.times > 1 ? "s" : "") + " to pick" : "",
+      d.needs.n - d.needs.times ? (d.needs.n - d.needs.times) + " to approve" : ""].filter(Boolean).join(" · ") : "Nothing waiting");
+  const nx = d.calendar.next;
+  set("cal", d.connected && !d.loading ? d.calendar.n : "–", !d.connected ? "Connect Google in Settings" : d.loading ? "Reading your calendar…" :
+      (nx ? "Next: " + nx.title.slice(0, 28) + " " + nx.time : "Nothing else today") + " · " + d.calendar.week + " this week");
+  const dl = d.deadlines.items[0];
+  set("due", d.deadlines.n, dl ? dl.title.replace(/^Due:\s*/i, "").slice(0, 30) + " · " + dl.left : "None this week");
+  set("todo", d.todos.n, d.todos.n ? (d.todos.due_today ? d.todos.due_today + " due today" : "None due today") : "All done");
+  document.querySelectorAll(".tile").forEach(t => t.classList.toggle("sel", t.dataset.f === tFilter));
+  const sig = JSON.stringify([d, tFilter]); if (sig === tSig) return; tSig = sig;
+  const L = $("llist"); L.innerHTML = "";
+  $("lh").textContent = {needs: "Needs you", cal: "Calendar today", due: "Deadlines · next 7 days", todo: "To-dos"}[tFilter];
+  if (tFilter === "needs") {
+    if (d.needs.habits.length) L.append(habitRows(d.needs.habits));
+    for (const it of d.needs.items) {
+      const [chip, col] = CHIP[it.kind] || ["NOTE", "--mid"];
+      const bs = it.buttons.filter(b => !b.action.startsWith("copy:")).slice(0, 3).map(b =>
+        ibBtn(b.label, async () => { const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) alert(r.text); }, b.main ? "main" : ""));
+      L.append(row(chip, col, it.title, (it.unsure ? "Not sure · " : "") + (it.kind === "schedule_request" ? it.seen : (it.text || it.seen || "")), bs));
+    }
+    if (!d.needs.n) L.append(ibEl("div", "none", "Nothing needs you right now."));
+  } else if (tFilter === "cal") {
+    for (const e of d.calendar.today) L.append(row(e.time, e.kind === "due" ? "--due" : "--cal", e.title, e.end ? "until " + e.end : "", null, e.past));
+    if (!d.calendar.today.length) L.append(ibEl("div", "none", d.connected ? "Nothing on your calendar today." : "Connect Google in Settings to see your calendar."));
+  } else if (tFilter === "due") {
+    for (const x of d.deadlines.items) L.append(row(x.left.toUpperCase() || "DUE", "--due", x.title.replace(/^Due:\s*/i, ""), x.when + " · " + x.from));
+    if (!d.deadlines.items.length) L.append(ibEl("div", "none", "No deadlines in the next 7 days."));
+  } else {
+    for (const t of d.todos.items) L.append(row("TO-DO", "--todo", t.text, t.due ? "Due " + t.due : "",
+      [ibBtn("Done ✓", () => post("/api/note", {id: t.id, action: "done"}), "go")]));
+    if (!d.todos.items.length) L.append(ibEl("div", "none", "No to-dos. Ask in chat to add one."));
+  }
+  const R = $("rlist"); R.innerHTML = "";
+  const up = d.calendar.today.filter(e => !e.past);
+  for (const e of up) R.append(row(e.time, e.kind === "due" ? "--due" : "--cal", e.title,
+      e.now ? "happening now" : e.mins != null && e.mins < 120 ? "in " + e.mins + " min" : e.end ? "until " + e.end : ""));
+  if (!up.length) R.append(ibEl("div", "none", d.connected ? "Nothing else on your calendar today." : "Connect Google in Settings to see your calendar."));
+}
+async function todayTick() { if (page !== "today") return;
+  try { tData = await (await fetch("/api/today")).json(); todayRender(tData); } catch (e) {} }
+setInterval(todayTick, 5000);
+document.querySelectorAll(".tile").forEach(t => t.onclick = () => { tFilter = t.dataset.f; if (tData) todayRender(tData); });
+$("tf").onsubmit = e => { e.preventDefault(); const t = $("tq").value.trim(); if (!t) return;
+  $("tq").value = ""; go("chat"); q.value = t; $("f").requestSubmit(); };
+
+// ---------------- Hotkeys cheat sheet
+const HOTKEYS = [
+  ["Ctrl+Alt+W", "Read this window", "Autopilot checks the window in front right now", "--ask"],
+  ["Ctrl+Alt+P", "Who is this?", "Highlight a name: shows what you know about them", "--ppl"],
+  ["Ctrl+Alt+A", "Screen Solve", "Reads your screen and solves / answers what's on it", "--cal"],
+  ["Ctrl+Alt+S", "Summarize", "Highlight text: a short summary", "--todo"],
+  ["Ctrl+Alt+E", "Explain", "Highlight text: explained simply", "--todo"],
+  ["Ctrl+Alt+D", "Define", "Highlight a word: its meaning", "--todo"],
+  ["Ctrl+Alt+R", "Research", "Highlight text: start a research brief", "--due"]];
+function keyRows(box) { box.innerHTML = "";
+  for (const [k, t, s, c] of HOTKEYS) { const r = ibEl("div", "kr"); r.style.setProperty("--c", "var(" + c + ")");
+    const g = ibEl("div", ""); g.append(ibEl("div", "t", t), ibEl("div", "s", s)); r.append(ibEl("kbd", "", k), g); box.append(r); } }
+keyRows($("klist")); keyRows($("kset"));
+const keysOpen = on => $("keys").classList.toggle("open", on);
+$("keysbtn").onclick = () => keysOpen(true);
+$("kclose").onclick = () => keysOpen(false);
+$("keys").onclick = e => { if (e.target === $("keys")) keysOpen(false); };
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if ((e.key === "?" || (e.key === "/" && e.shiftKey) || e.code === "Slash" && e.shiftKey) && !typing) { e.preventDefault(); keysOpen(!$("keys").classList.contains("open")); }
+  if (e.key === "Escape") keysOpen(false);
+});
+
+// ---------------- Track (green)
+let trSig = "";
+const tFmt = m => m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min";
+async function trackTick(force) {
+  if (page !== "track") return;
+  let d; try { d = await (await fetch("/api/track")).json(); } catch (e) { return; }
+  const sig = JSON.stringify(d); if (sig === trSig && !force) return; trSig = sig;
+  $("tstat").textContent = d.today.minutes ? tFmt(d.today.minutes) + " at the computer today" + (d.today.first ? " · since " + d.today.first : "") : "";
+  const M = $("tmeet"); M.innerHTML = "";
+  if (!d.meetings.length) M.append(ibEl("div", "s", "No more meetings today. I'll send a prep brief " + d.settings.prep_min + " min before each one."));
+  for (const m of d.meetings) { const c = ibEl("div", "tm"); c.append(ibEl("div", "t", m.time + " · " + m.title));
+    if (m.where) c.append(ibEl("div", "s", "📍 " + m.where));
+    if (m.who.length) c.append(ibEl("div", "s", "Who: " + m.who.join(" | ")));
+    if (m.mails.length) c.append(ibEl("div", "s", "Emails: " + m.mails.join(" | ")));
+    if (m.notes.length) c.append(ibEl("div", "s", "Notes: " + m.notes.join(" | ")));
+    const a = ibEl("div", "acts");
+    if (m.link) a.append(ibBtn("Join", () => ibPost("/api/inbox/act", {action: "meet:join:" + m.id}), "main"));
+    if (m.in_person) a.append(ibBtn("Directions", () => ibPost("/api/inbox/act", {action: "meet:map:" + m.id})));
+    if (a.childNodes.length) c.append(a); M.append(c); }
+  const W = $("twork"); W.innerHTML = "";
+  const top = d.today.top.length ? d.today.top : d.today.apps.map(x => ({what: x.app, minutes: x.minutes}));
+  if (!top.length) W.append(ibEl("div", "s", "Nothing yet. This fills in while Autopilot is on (it only records window names and time)."));
+  const mx = Math.max(1, ...top.map(x => x.minutes));
+  for (const x of top) { const r = ibEl("div", "hb"), g = ibEl("div", ""), tr = ibEl("div", "tr"), i = document.createElement("i");
+    i.style.width = (100 * x.minutes / mx) + "%"; tr.append(i); g.append(ibEl("div", "", x.what), tr); r.append(g, ibEl("small", "", tFmt(x.minutes))); W.append(r); }
+  const K = $("tweek"); K.innerHTML = "";
+  const days = [...d.week.filter(x => x.day !== d.today.day), {day: d.today.day, minutes: d.today.minutes}].slice(-7);
+  const wm = Math.max(1, ...days.map(x => x.minutes));
+  for (const x of days) { const b = ibEl("div", "b"), i = document.createElement("i"); i.style.height = (100 * x.minutes / wm) + "%";
+    b.title = tFmt(x.minutes); b.append(ibEl("span", "", (x.minutes / 60).toFixed(1) + "h"), i,
+      ibEl("span", "", new Date(x.day + "T12:00").toLocaleDateString([], {weekday: "short"}))); K.append(b); }
+  const D = $("tdead"); D.innerHTML = "";
+  if (!d.deadlines.length) D.append(ibEl("div", "s", "Nothing due this week."));
+  for (const x of d.deadlines.slice(0, 8)) { const ln = ibEl("div", "ln"); ln.append(ibEl("span", "", x.title.replace(/^Due:\s*/i, "")),
+    ibEl("small", "", (x.left || x.when) + " · " + x.from)); ln.style.color = /today|tomorrow/.test(x.left) ? "var(--due)" : ""; D.append(ln); }
+  const S = $("tsubs"); S.innerHTML = "";
+  if (!d.subscriptions.length) S.append(ibEl("div", "s", "None found yet. Renewals and receipts found in your email show up here, with a reminder 3 days before each renewal."));
+  else S.append(ibEl("div", "s", "About $" + d.monthly + " per billing cycle"));
+  for (const x of d.subscriptions) { const ln = ibEl("div", "ln"); ln.append(ibEl("span", "", x.service), ibEl("small", "", [x.amount, x.due && "renews " + x.due].filter(Boolean).join(" · "))); S.append(ln); }
+  $("ttravel").value = d.settings.travel_min; $("tprep").value = d.settings.prep_min; $("tmeeton").checked = d.settings.on; $("twhere").checked = d.track.where !== false;
+}
+const tSet = b => post("/api/track/settings", b).then(() => trackTick(true));
+$("ttravel").onchange = () => tSet({travel_min: +$("ttravel").value});
+$("tprep").onchange = () => tSet({prep_min: +$("tprep").value});
+$("tmeeton").onchange = () => tSet({meet_on: $("tmeeton").checked});
+$("twhere").onchange = () => tSet({where: $("twhere").checked});
+setInterval(() => trackTick(false), 15000);
+
+// ---------------- Email (coral)
+let mFilter = "all", mSig = "";
+const mAgo = t => { const d = new Date(t.replace(" ", "T")), n = new Date();
+  return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : d.toLocaleDateString([], {month: "short", day: "numeric"}); };
+async function mailTick(force) {
+  if (page !== "email") return;
+  let d; try { d = await (await fetch("/api/mail?f=" + mFilter)).json(); } catch (e) { return; }
+  const st = d.state;
+  $("mstat").textContent = st.status === "checking" ? "Checking Gmail…" : st.status === "Gmail not connected" ? "Gmail isn't connected (Settings)"
+    : (st.last ? "Last checked " + st.last : "Checks every " + d.settings.minutes + " min") + (d.counts.u ? " · " + d.counts.u + " urgent waiting" : "");
+  const sig = JSON.stringify([d.emails, d.tidy, d.bills, d.style, d.settings]); if (sig === mSig && !force) return; mSig = sig;
+  const L = $("mlist"); L.innerHTML = "";
+  if (!d.emails.length) L.append(ibEl("div", "none", mFilter === "all" ? "Nothing sorted yet. The first check runs a minute after the app starts, or press Check now." : "Nothing here."));
+  for (const e of d.emails) {
+    const c = ibEl("div", "me" + (e.urgent ? " u" : e.needs_reply ? " r" : "") + (e.status === "done" && !e.draft_id ? " dim" : ""));
+    const top = ibEl("div", "top"); top.append(ibEl("span", "mwho", e.sender || e.sender_email), ibEl("span", "when", mAgo(e.ts))); c.append(top);
+    c.append(ibEl("div", "sj", e.subject)); if (e.summary && e.summary !== e.subject) c.append(ibEl("div", "sm", e.summary));
+    const ch = ibEl("div", "chips");
+    if (e.urgent) ch.append(ibEl("span", "chip u", "URGENT" + (e.why ? " · " + e.why.toUpperCase() : "")));
+    if (e.draft_id) ch.append(ibEl("span", "chip d", "DRAFT IN GMAIL"));
+    else if (e.needs_reply) ch.append(ibEl("span", "chip", "NEEDS REPLY"));
+    if (e.category) ch.append(ibEl("span", "chip", e.category.toUpperCase()));
+    ch.append(ibEl("span", "sp"));
+    const act = a => ibPost("/api/inbox/act", {action: "mail:" + a + ":" + e.id}).then(() => mailTick(true));
+    ch.append(ibBtn("Open", () => act("open")));
+    if (e.status === "alerted") ch.append(ibBtn("Done", () => act("done")));
+    if (e.category !== "promo") { const up = ibBtn("👍", () => act("up")), dn = ibBtn("👎", () => act("down"));
+      up.title = "Emails from them ARE urgent"; dn.title = "Emails from them are NOT urgent";
+      if (e.thumb === "up") up.className = "main"; if (e.thumb === "down") dn.className = "main"; ch.append(up, dn); }
+    c.append(ch); L.append(c);
+  }
+  const T = $("mtidy"); T.innerHTML = "";
+  if (d.tidy.senders && d.tidy.senders.length) {
+    T.append(ibEl("div", "s", d.tidy.count + " unread promos from " + d.tidy.senders.length + " senders you never open."));
+    for (const x of d.tidy.senders) { const ln = ibEl("div", "ln"); ln.append(ibEl("span", "", x.sender + " (" + x.ids.length + ")"));
+      if (x.unsub) ln.append(ibBtn("Unsubscribe", () => ibPost("/api/inbox/act", {action: "mail:unsub:" + x.email})));
+      T.append(ln); }
+    T.append(ibBtn("Approve: archive all " + d.tidy.count, async () => { if (!confirm("Archive these " + d.tidy.count + " promos? They stay in All Mail; nothing is deleted.")) return;
+      await ibPost("/api/inbox/act", {action: "mail:archive:0"}); mailTick(true); }, "main"));
+  } else {
+    T.append(ibEl("div", "s", "Every Sunday evening I look for promos you never open. Nothing is archived until you approve."));
+    T.append(ibBtn("Scan now", async b => { $("mtidy").firstChild.textContent = "Scanning…"; await post("/api/mail/tidy", {}); mailTick(true); }));
+  }
+  const B = $("mbills"); B.innerHTML = "";
+  if (!d.bills.length) B.append(ibEl("div", "s", "None yet. Bills and renewals found in your email show up here."));
+  for (const b of d.bills.slice(0, 8)) { const ln = ibEl("div", "ln"); ln.append(ibEl("span", "", b.service + (b.recurring ? " ↻" : "")),
+    ibEl("small", "", [b.amount, b.due && "due " + b.due].filter(Boolean).join(" · "))); B.append(ln); }
+  $("mstyle").textContent = d.style || "Not learned yet: it reads your Sent mail on this PC the first time it drafts a reply.";
+  $("mmin").value = d.settings.minutes; $("mtg").value = d.settings.tg_detail; $("mdrafts").checked = d.settings.drafts; $("mon").checked = d.settings.on;
+}
+document.querySelectorAll(".mfil button").forEach(b => b.onclick = () => {
+  mFilter = b.dataset.f; document.querySelectorAll(".mfil button").forEach(x => x.classList.toggle("on", x === b)); mailTick(true); });
+$("mcheck").onclick = async () => { await post("/api/mail/check", {}); $("mstat").textContent = "Checking Gmail…"; };
+$("mgmail").onclick = () => ibPost("/api/inbox/act", {action: "mail:drafts:0"}).catch(() => {});
+$("mrestyle").onclick = async () => { $("mstyle").textContent = "Reading your Sent mail on this PC…"; await post("/api/mail/style", {}); mSig = ""; mailTick(true); };
+const mSet = body => post("/api/mail/settings", body).then(() => { mSig = ""; mailTick(true); });
+$("mmin").onchange = () => mSet({minutes: +$("mmin").value});
+$("mtg").onchange = () => mSet({tg_detail: $("mtg").value});
+$("mdrafts").onchange = () => mSet({drafts: $("mdrafts").checked});
+$("mon").onchange = () => mSet({on: $("mon").checked});
+setInterval(() => mailTick(false), 5000);
+
+// ---------------- People (purple)
+let pFilter = "all", pTag = "", pSig = "", pOpenId = null;
+const PCOL = ["#b48cff", "#ff8fb1", "#7fd1ff", "#ffcf6b", "#7ee2a8", "#ff9e7a", "#a3b4ff", "#f7a8ff"];
+const pColor = n => PCOL[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % PCOL.length];
+const pInit = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+function pAv(p, big) { const a = ibEl("div", "av", p.photo && big ? "" : pInit(p.name)); a.style.setProperty("--c", pColor(p.name));
+  if (p.photo && big) a.style.backgroundImage = "url(/people/photo/" + p.photo + ")"; return a; }
+async function peopleTick(force) {
+  if (page !== "people") return;
+  const u = "/api/people?q=" + encodeURIComponent($("pq").value) + "&f=" + pFilter + "&tag=" + encodeURIComponent(pTag);
+  let d; try { d = await (await fetch(u)).json(); } catch (e) { return; }
+  if (d.open) pOpen(d.open);
+  const sig = JSON.stringify([d.people, d.pending, d.tags, pTag]); if (sig === pSig && !force) return; pSig = sig;
+  $("pcount").textContent = d.counts.all + " saved" + (d.counts.archived ? " · " + d.counts.archived + " archived" : "");
+  const T = $("ptags"); T.innerHTML = "";
+  for (const t of d.tags) { const x = ibEl("span", "tag" + (t === pTag ? " on" : ""), t);
+    x.onclick = () => { pTag = pTag === t ? "" : t; peopleTick(true); }; T.append(x); }
+  const D = $("pdup"); D.innerHTML = "";
+  for (const x of d.pending) {
+    const c = ibEl("div", "ib-card"); c.append(ibEl("div", "lbl", "Same person? · from " + x.source), ibEl("div", "t", x.name));
+    if (x.new.length) c.append(ibEl("div", "x", "New info: " + x.new.join("; ")));
+    const row = ibEl("div", "ib-btns");
+    x.buttons.forEach((b, i) => row.append(ibBtn(b.label, () => ibPost("/api/inbox/act", {action: b.action}).then(() => peopleTick(true)), i === 0 ? "main" : "")));
+    c.append(row); D.append(c);
+  }
+  const G = $("pgrid"); G.innerHTML = "";
+  if (!d.people.length) G.append(ibEl("div", "none", $("pq").value || pTag || pFilter !== "all" ? "Nobody matches." :
+    "No one yet. Press + Add people, text the Telegram bot about someone you met, or send it a business card photo."));
+  for (const p of d.people) {
+    const c = ibEl("div", "pc"), hd = ibEl("div", "hd"), g = ibEl("div", "");
+    g.append(ibEl("div", "nm", (p.important ? "⭐ " : "") + p.name), ibEl("div", "sb", p.sub || p.met || ""));
+    hd.append(pAv(p), g); if (p.followup) hd.append(ibEl("span", "fl", "FOLLOW UP"));
+    c.append(hd);
+    if (p.met && p.sub) c.append(ibEl("div", "br", "Met at " + p.met));
+    const br = p.brief.filter(x => !/^Met at/.test(x)); if (br.length) c.append(ibEl("div", "br", br.join(" · ")));
+    if (p.tags.length) { const tg = ibEl("div", "tg"); p.tags.slice(0, 4).forEach(t => tg.append(ibEl("span", "tag", t))); c.append(tg); }
+    c.onclick = () => pOpen(p.id); G.append(c);
+  }
+}
+async function pOpen(id) {
+  pOpenId = id;
+  const p = await (await fetch("/api/people/" + id)).json(); if (p.error) return;
+  const P = $("pdet"); P.innerHTML = ""; P.classList.add("open");
+  const hd = ibEl("div", "hd"), g = ibEl("div", ""); g.append(ibEl("h2", "", p.name), ibEl("div", "sb", p.sub || ""));
+  hd.append(pAv(p, true), g, ibBtn("✕", () => { P.classList.remove("open"); pOpenId = null; }, "x")); P.append(hd);
+  const up = async body => { await post("/api/people/update", {id, ...body}); pSig = ""; peopleTick(true); pOpen(id); };
+  const acts = ibEl("div", "acts");
+  acts.append(ibBtn(p.important ? "★ Important" : "☆ Mark important", () => up({important: !p.important}), p.important ? "main" : ""),
+    ibBtn(p.archived ? "Unarchive" : "Archive", () => up({archived: !p.archived})),
+    ibBtn("Delete", async () => { if (!confirm("Delete " + p.name + " and everything saved about them? This can't be undone.")) return;
+      await post("/api/people/delete", {id}); P.classList.remove("open"); pSig = ""; peopleTick(true); }));
+  P.append(acts);
+  if (p.draft && p.followup) { P.append(ibEl("label", "", "Follow-up draft")); const dr = ibEl("div", "draft", p.draft); P.append(dr);
+    const r = ibEl("div", "acts"); r.append(ibBtn("Copy draft", () => ibPost("/api/inbox/act", {action: "ppl:copy:" + id}), "main"),
+      ibBtn("Mark followed up", () => ibPost("/api/inbox/act", {action: "ppl:done:" + id}).then(() => pOpen(id)))); P.append(r); }
+  P.append(ibEl("label", "", "Add a note"));
+  const ni = document.createElement("input"); ni.placeholder = "e.g. Got the internship at Deloitte (press Enter)";
+  ni.onkeydown = e => { if (e.key === "Enter" && ni.value.trim()) up({note: ni.value.trim()}); }; P.append(ni);
+  P.append(ibEl("label", "", "What I remember"));
+  for (const f of p.facts) { const r = ibEl("div", "fact"); r.append(ibEl("span", "", f.text), ibEl("small", "", f.ts.slice(0, 10)));
+    const x = ibEl("button", "", "✕"); x.title = "Forget this"; x.onclick = () => up({delete_fact: f.id}); r.append(x); P.append(r); }
+  if (!p.facts.length) P.append(ibEl("div", "none", "Nothing yet."));
+  P.append(ibEl("label", "", "Details"));
+  const F = [["name", "Name"], ["org", "Company / club"], ["role", "Role"], ["school", "School"], ["met_where", "Met at"],
+    ["met_when", "Met on"], ["phone", "Phone"], ["email", "Email"], ["instagram", "Instagram"], ["linkedin", "LinkedIn"],
+    ["location", "City"], ["best_contact", "Best way to reach"], ["interests", "Interests (comma separated)"], ["tags", "Tags (comma separated)"]];
+  const box = ibEl("div", "two"), vals = {};
+  for (const [k, lab] of F) {
+    const w = ibEl("div", ""), i = document.createElement("input");
+    i.value = k === "name" ? p.name : k === "tags" ? p.tags.join(", ") : k === "interests" ? (p.info.interests || []).join(", ") : (p.info[k] || "");
+    vals[k] = i; w.append(ibEl("label", "", lab), i); box.append(w);
+  }
+  P.append(box);
+  if (p.important) { const w = ibEl("div", ""); const s = document.createElement("select");
+    for (const n of [2, 4, 6, 8, 12, 26]) { const o = document.createElement("option"); o.value = n; o.textContent = "Nudge me after " + n + " weeks"; s.append(o); }
+    s.value = p.nudge_weeks; s.onchange = () => up({nudge_weeks: +s.value}); w.append(ibEl("label", "", "Keep in touch"), s); P.append(w); }
+  const sv = ibEl("div", "acts"); sv.append(ibBtn("Save details", () => { const info = {};
+    for (const [k] of F) if (!["name", "tags"].includes(k)) info[k] = vals[k].value;
+    return up({name: vals.name.value, tags: vals.tags.value, info}); }, "main")); P.append(sv);
+}
+document.querySelectorAll("#p-people .pfil button").forEach(b => b.onclick = () => {
+  pFilter = b.dataset.f; document.querySelectorAll("#p-people .pfil button").forEach(x => x.classList.toggle("on", x === b)); peopleTick(true); });
+let pqT = null; $("pq").oninput = () => { clearTimeout(pqT); pqT = setTimeout(() => peopleTick(true), 200); };
+$("paddbtn").onclick = () => { $("padd").classList.add("open"); $("pmsg").textContent = ""; $("ptext").focus(); };
+$("pclose").onclick = () => $("padd").classList.remove("open");
+const pSaid = r => (r.results || []).map(x => x.status === "saved" ? "✓ Saved " + x.name : "? " + x.name + ": same as someone saved? Check the card above.").join("\n") || "I couldn't find a name in that.";
+$("psave").onclick = async () => {
+  const t = $("ptext").value.trim(); if (!t) return;
+  $("psave").disabled = true; $("pmsg").textContent = "Qwen4 is reading it…";
+  try { const r = await post("/api/people/add", {text: t}); $("pmsg").textContent = pSaid(r); $("ptext").value = ""; }
+  catch (e) { $("pmsg").textContent = "The app didn't answer."; }
+  $("psave").disabled = false; pSig = ""; peopleTick(true);
+};
+async function pFile(f) {
+  if (!f) return;
+  $("pmsg").textContent = "Reading " + f.name + "…";
+  try {
+    if (/\.vcf$/i.test(f.name) || /vcard/.test(f.type)) {
+      const r = await post("/api/people/import", {vcf: await f.text()});
+      $("pmsg").textContent = "✓ Imported " + r.saved + " contacts" + (r.duplicates ? ". " + r.duplicates + " share a name with someone saved: check them above." : ".");
+    } else {
+      const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(f); });
+      const r = await post("/api/people/photo", {b64, caption: $("ptext").value.trim()});
+      $("pmsg").textContent = pSaid(r);
+    }
+  } catch (e) { $("pmsg").textContent = "Couldn't read that file."; }
+  pSig = ""; peopleTick(true);
+}
+$("pfile").onchange = e => pFile(e.target.files[0]);
+const pd = $("pdrop");
+pd.ondragover = e => { e.preventDefault(); pd.classList.add("over"); };
+pd.ondragleave = () => pd.classList.remove("over");
+pd.ondrop = e => { e.preventDefault(); pd.classList.remove("over"); pFile(e.dataTransfer.files[0]); };
+setInterval(() => peopleTick(false), 5000);
+
 function renderImage(st) {
   const im = st.image_mode, b = $("imgmode"); if (!im) return;
-  if (!im.available) { b.style.display = "none"; return; }
+  if (!im.available) { b.closest(".srow").style.display = "none"; return; }
   const switching = !!im.switch;
   b.value = im.on ? "image" : "ocr"; b.disabled = switching;
-  b.options[0].textContent = "Screen: Text only (OCR)" + (switching && !im.on ? " …" : "");
-  b.options[1].textContent = "Screen: Image model" + (switching && im.on ? " …" : im.on ? " ●" : "");
-  b.style.borderColor = im.on ? "#4da3ff" : ""; b.style.color = im.on ? "#4da3ff" : "";
-  b.title = im.on ? "Screen Solve uses the IMAGE MODEL: Qwen4 looks at the screenshot (pictures, graphs, math). Slower."
-                  : "Screen Solve uses TEXT ONLY (OCR): reads the words on screen, can't see pictures. Fast, normal speed.";
+  b.options[0].textContent = "Text only (OCR) · fast" + (switching && !im.on ? " …" : "");
+  b.options[1].textContent = "Image model · sees pictures" + (switching && im.on ? " …" : im.on ? " ●" : "");
 }
 $("imgmode").onchange = async () => {
   const on = $("imgmode").value === "image";
@@ -314,8 +1027,8 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
-  catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; }
+  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
+  catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; $("sidest").textContent = "App not responding"; }
 }
 async function post(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -373,15 +1086,15 @@ $("google").onclick = async () => {
 $("canvas").onclick = () => { fillCanvas(true); $("cpanel").classList.add("open"); ($("cbase").value ? $("ctoken") : $("cbase")).focus(); };
 $("cclose").onclick = () => $("cpanel").classList.remove("open");
 $("cpanel").onclick = e => { if (e.target === $("cpanel")) $("cpanel").classList.remove("open"); };
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("cpanel").classList.remove("open"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { $("cpanel").classList.remove("open"); $("padd").classList.remove("open"); $("pdet").classList.remove("open"); } });
 $("csave").onclick = () => canvasDo($("csave"), "/api/canvas/connect", { base: $("cbase").value, token: $("ctoken").value });
 $("ctoken").addEventListener("keydown", e => { if (e.key === "Enter") $("csave").click(); });
 $("ccheck").onclick = () => canvasDo($("ccheck"), "/api/canvas/check");
 $("cdisc").onclick = () => { if (confirm("Disconnect Canvas? The saved token is deleted from this PC. You can add it again any time."))
   canvasDo($("cdisc"), "/api/canvas/disconnect"); };
-$("research").onclick = () => window.open("/research", "_blank", "width=980,height=860");
-$("lists").onclick = () =>$("drawer").classList.toggle("open");
-$("aboutbtn").onclick = () => window.open("/about", "_blank", "width=720,height=720");
+$("research").onclick = () => openPage("/research");
+$("lists").onclick = () => $("drawer").classList.toggle("open");
+$("aboutbtn").onclick = () => openPage("/about");
 $("newchat").onclick = async () => { if (!confirm("Start a new conversation? Memory, to-dos and past chats are kept.")) return;
   await post("/api/new"); chat.textContent = ""; refresh(); };
 $("delchat").onclick = async () => {
@@ -400,5 +1113,6 @@ $("quit").onclick = async () => { if (!confirm("Turn off the Secretary and Qwen4
   const st = await refresh();
   const busy = st && (st.model.status !== "ready" || st.model.warming || (st.research || []).length || (st.image_mode && st.image_mode.switch));
   setTimeout(loop, busy ? 1500 : 5000);
-})().then(toBottom);
+})().then(() => { toBottom(); todayTick(); });
+if (location.hash.length > 1) go(location.hash.slice(1));
 </script></body></html>

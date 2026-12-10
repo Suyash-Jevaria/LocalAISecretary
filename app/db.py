@@ -40,6 +40,29 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS actions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, args TEXT NOT NULL, summary TEXT NOT NULL, details TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'waiting', created TEXT NOT NULL, result TEXT DEFAULT NULL);
+
+-- Autopilot: which app/window was in front and for how long (one row per stretch), and the new screen text it read.
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY, start TEXT NOT NULL, end TEXT NOT NULL, app TEXT NOT NULL, title TEXT NOT NULL,
+  seconds INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS activity_start ON activity(start);
+CREATE TABLE IF NOT EXISTS screen_notes (
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, app TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL);
+CREATE VIRTUAL TABLE IF NOT EXISTS screen_fts USING fts5(text, content='screen_notes', content_rowid='id', tokenize='porter unicode61');
+CREATE TRIGGER IF NOT EXISTS screen_ai AFTER INSERT ON screen_notes BEGIN
+  INSERT INTO screen_fts(rowid, text) VALUES (new.id, new.text); END;
+CREATE TRIGGER IF NOT EXISTS screen_ad AFTER DELETE ON screen_notes BEGIN
+  INSERT INTO screen_fts(screen_fts, rowid, text) VALUES ('delete', old.id, old.text); END;
+-- Learned habits (proposed -> the user confirms or rejects; only confirmed ones are used) and the taps they learn from.
+CREATE TABLE IF NOT EXISTS habits (
+  id INTEGER PRIMARY KEY, key TEXT UNIQUE, text TEXT NOT NULL, rule TEXT NOT NULL, evidence TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'proposed', created TEXT NOT NULL, updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, finding INTEGER, kind TEXT NOT NULL, details TEXT DEFAULT '{}');
+-- Autopilot findings (scheduling questions, events, deadlines, tasks). key stops the same thing being raised twice.
+CREATE TABLE IF NOT EXISTS findings (
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL,
+  key TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'new');
 """)
 
 

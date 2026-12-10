@@ -81,7 +81,18 @@ SCHEMAS = [
        ["action"]),
 ]
 
-LABELS = {"notes": "📝 Notes / to-dos", "memory_search": "🗂️ Searched past conversations", "web_search": "🔎 Searched the web",
+SCHEMAS.append(fn(
+    "people", "The user's People memory: people they met and what to remember about them. add = save the people in a "
+              "note the user wrote about meeting someone (pass the user's words as text; it extracts names, where met, org, "
+              "interests, dates, promises). find = look someone up, or 'who do I know at X / in Y' (query). note = add one "
+              "new fact to a saved person (query = their name, text = the fact). intro = facts about two people (a, b) so "
+              "you can draft an intro message for the user to copy. Never look people up on the web.",
+    {"action": {"type": "string", "enum": ["add", "find", "note", "intro"]},
+     "text": {"type": "string"}, "query": {"type": "string"},
+     "a": {"type": "string", "description": "intro: first person's name"}, "b": {"type": "string", "description": "intro: second"}},
+    ["action"]))
+
+LABELS = {"people": "👤 People", "notes": "📝 Notes / to-dos", "memory_search": "🗂️ Searched past conversations", "web_search": "🔎 Searched the web",
           "read_page": "📄 Read a web page", "calendar": "📅 Calendar", "gmail": "✉️ Gmail", "text_message": "💬 Texts",
           "canvas": "📚 Canvas", "research": "🔬 Research desk", "my_sources": "📖 Your sources"}
 PHONELINK = os.path.join(config.ROOT, "tools", "phonelink_send.ps1")
@@ -298,6 +309,9 @@ def _perform(k, a, row):
     if k == "gmail_mark_unread":
         google.modify_mail(a["id"], add=["UNREAD"])
         return row["summary"].replace("Mark unread: ", "Marked unread: ")
+    if k == "todo_add":                              # Autopilot found a task or promise; the user approved it
+        n = db.add_note("todo", a["text"], due=a.get("due") or None, remind_at=a.get("remind_at") or None)
+        return f"Added to-do #{n['id']}: {a['text']}" + (f" (due {a['due']})" if a.get("due") else "")
     if k == "text_send":
         send_text(a["number"], a["name"], a["body"])
         return f"Texted {a['name'] or a['number']}: {a['body'][:80]}"
@@ -408,6 +422,9 @@ def run(name, args):
             rid = research.submit(args.get("topic") or "")
             return {"started": rid, "tell_user": "Started in the background (a few minutes). They'll get a message when "
                                                  "it's ready, and can watch it under Research in the window."}
+        if name == "people":
+            from . import people
+            return people.tool(args)
         if name == "my_sources":
             from . import library
             hits = library.search(args.get("query") or "")

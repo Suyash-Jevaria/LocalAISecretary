@@ -1,53 +1,130 @@
-# Secretary
+<p align="center"><img src="docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
 
-A private AI secretary for Windows. The AI (Qwen4) runs on your own PC. Your chats, notes and files stay on your PC.
+<p align="center">
+  🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🩷 <b>Needs you</b>
+</p>
 
-## Features
+A private AI secretary for Windows. The AI (Qwen4) runs on your own PC, and your chats, email, notes and people stay there too.
+It watches for plans, deadlines and promises, keeps your calendar and inbox under control, and remembers the people you meet.
+**It never changes your calendar or sends anything without your Approve click.**
 
-- **Chat**: a desktop window and a Telegram bot, sharing one conversation. It remembers what you tell it.
-- **Calendar and Gmail**: it reads them freely. Any change, including sending an email, waits for your **Approve** click.
-- **Canvas**: due dates, grades and announcements. Read-only.
-- **Reminders**: sent to Telegram. Check-ins at 9 AM and 9 PM. Quiet from 11 PM to 8 AM.
-- **Web**: searches and reads pages. It never gets around CAPTCHAs.
-- **Screen Solve** (**Ctrl+Alt+A**): drag a box around a question and get the answer first, then the steps. See below.
-- **Hotkeys on highlighted text**: **Ctrl+Alt+S** summarize, **E** explain, **D** define, **R** research brief (sources and APA references, saved as Markdown and PDF).
-- **Texts**: sent through Windows Phone Link, only after you say YES.
-- **My sources**: answers from your research briefs and from `Documents\Secretary Library`.
-- **Image maker** (optional): make and edit pictures on your PC, also from Telegram. See below.
-- **Delete history**: one button for chat, one for image prompts. The history goes to your Recycle Bin as a text file.
+> Screenshots use made-up demo data.
 
-## Screen Solve
+---
+
+## ▌Today
+
+<img src="docs/img/today.png" alt="Today page" width="100%">
+
+Everything that needs you on one page, color-coded: 🩷 approvals, 🔵 what's next on your calendar, 🟠 deadlines from your calendar, Canvas and email, and 🟢 to-dos. Ask anything from the box at the bottom.
+
+## ▌Chat
+
+<img src="docs/img/chat.png" alt="Chat page" width="100%">
+
+- One conversation in the app and on Telegram. It remembers what you tell it.
+- Reads your **Calendar**, **Gmail** and **Canvas** (read-only), searches the web, and answers from your research briefs and `Documents\Secretary Library`.
+- **Think** level: Off, Low, High or Extra high.
+- **Research** writes a brief with sources and APA references (Markdown and PDF).
+
+## ▌🩷 Autopilot
+
+Reads the window you're using (on your PC) and spots plans, deadlines, promises and new people. Each find shows up as a popup and on Telegram with **Approve** or **Hold a time**. It suggests free times from your calendar and learns your habits (when you like to study, meet, work out). Press **Ctrl+Alt+W** to check the current window right away.
+It skips banking and password pages and never reads its own popups.
+
+## ▌🟠 Email
+
+<img src="docs/img/email.png" alt="Email page" width="100%">
+
+- Checks Gmail every 15 minutes and sorts new mail: school, jobs, money, people, newsletters, promos.
+- **Urgent** emails (professors, interviews, security alerts, replies you're waiting on) ping you right away by popup and Telegram. 👍 / 👎 teaches it.
+- **Reply drafts** in your writing style (learned on your PC from your Sent mail), saved to **Gmail Drafts** with a note each time. Drafts leave `[yes/no]` blanks; they never accept or decline for you. You send them yourself.
+- Deadlines and events become 🔵 calendar cards, promises become 🟢 to-dos, new people become 🟣 "Save to People?" cards, bills go to Subscriptions.
+- Evening summary, and a Sunday **tidy-up** card: archive promos you never open (after you approve) and links to unsubscribe.
+- Stored per email: sender, subject, date, a one-line summary and category. **Not the email text.** Kept 90 days.
+
+## ▌🟣 People
+
+<img src="docs/img/people.png" alt="People page" width="100%">
+
+- Tell it about someone you met, in Chat or on Telegram, or send a business card photo or your phone's contacts export (`.vcf`). It saves name, company, where you met, interests, birthdays and promises, with automatic tags.
+- Search by anything: "Northwind", "climbing", "who do I know at Contoso?".
+- **Follow-up** drafts an hour after you meet someone (or the next morning).
+- Reminders a week and a day before birthdays, with gift ideas. Keep-in-touch nudges for people you star ⭐.
+- **Before events:** who's coming and what you know about them. **After:** "How did it go?".
+- **Ctrl+Alt+P** on a highlighted name: who is this?
+- Same name as someone saved? It always asks. Edit, archive or delete each person; **Delete history never touches People**.
+
+## ▌🟢 Track
+
+<img src="docs/img/track.png" alt="Track page" width="100%">
+
+- **Today at the computer** and the last 7 days (window names and time only).
+- **Deadline radar:** a morning heads-up for anything due in 3 days, and a nudge the day before.
+- **Subscriptions** found in your email, with a reminder 3 days before each renewal.
+- **Meeting prep** 15 minutes before: who's coming, recent emails with them, related to-dos, and a **Join** button. **Leave-by** reminders for in-person events. **Join now** 2 minutes before online ones.
+- **Where was I?** after a break of 15+ minutes. Weekly to-do cleanup ("still need this?").
+
+## ▌Hotkeys
+
+Press **?** or **Keys** in the app to see these any time.
+
+| Keys | What it does |
+|---|---|
+| **Ctrl+Alt+W** | 🩷 Autopilot: read this window now |
+| **Ctrl+Alt+P** | 🟣 Who is this? (highlighted name) |
+| **Ctrl+Alt+A** | 🔵 Screen Solve: drag a box around a question |
+| **Ctrl+Alt+S / E / D** | 🟢 Summarize / explain / define highlighted text |
+| **Ctrl+Alt+R** | 🟠 Research brief on highlighted text |
+
+## ▌Screen Solve
 
 1. Press **Ctrl+Alt+A**. The screen dims.
 2. Drag a box around the question, or press **Enter** for the whole screen. **Esc** cancels.
-3. The Screen Solve window shows your screenshot and the answer.
+3. The Screen Solve window shows your screenshot and the answer first, then the steps.
 
-- Press Ctrl+Alt+A again to add another screenshot to the same window and conversation. **New conversation** starts fresh.
-- Every answer is tagged with how it was read:
-  - **TEXT ONLY (OCR)**: Windows reads the words. Fast. Can't see pictures.
-  - **IMAGE MODEL**: Qwen4 looks at the screenshot. Handles graphs, diagrams and math. Slower (up to about a minute for a big screenshot).
-- **Read with** redoes the last screenshot the other way.
-- To pick which mode new screenshots use, change the **Screen:** dropdown in the main window. Switching restarts Qwen4, which takes about 1–2 minutes. With Text only, Qwen4 runs at full speed.
+- Press Ctrl+Alt+A again to add another screenshot to the same conversation. **New conversation** starts fresh.
+- **TEXT ONLY (OCR)**: Windows reads the words. Fast. **IMAGE MODEL**: Qwen4 looks at the screenshot (graphs, diagrams, math). Slower.
+- Switch with the **Screen Solve** setting. Switching restarts Qwen4 (about 1–2 minutes).
 - Screenshots stay in memory and are never saved to disk.
 
-## Image maker
+## ▌Image maker
 
-Press **Images** in the main window, then **Turn on**.
+Press **Images**, then **Turn on**.
 
-- Qwen4 pauses while it's on (the graphics cards can't hold both). **Turn off** brings Qwen4 back in about 1–2 minutes.
-- Describe a picture and press **Make it**: about 30 s each.
-- **Edit a photo…**, paste one (Ctrl+V) or press **Edit this**, then describe the change: about 1.5–2 minutes.
-- Pictures are saved to `Documents\Secretary Images`. **Delete** sends one to the Recycle Bin. **Move to Non P** hides it from the gallery; **Show Non P** shows those.
-- Telegram: send a photo with a caption ("make it night time") to edit it. `/images on` and `/images off` switch it.
+- Qwen4 pauses while it's on (the graphics cards can't hold both). **Turn off** brings it back in about 1–2 minutes.
+- Describe a picture and press **Make it** (about 30 s), or **Edit a photo…** (about 1.5–2 minutes).
+- Pictures are saved to `Documents\Secretary Images`. Telegram: send a photo with a caption ("make it night time") to edit it.
 - Don't make sexual or harmful pictures of real people. It hurts them and is illegal in many places.
 
-## Requirements
+## ▌Safety
+
+These rules are built into the code, not just the AI's instructions:
+
+- 🔒 **Every change to Calendar or Gmail is blocked** unless it runs right after you press **Approve** (in the app, a popup or Telegram). That includes sending email, adding or deleting events, and texts.
+- Two narrow exceptions for Email: it may **only create a draft** (never send one), and **only archive** promos right after you approve a tidy-up.
+- Canvas is read-only. It never gets around CAPTCHAs. Phone numbers come from you or your contacts, never from the AI.
+- `tests\safety.py` checks this.
+- **Delete history** (chat, image prompts, Autopilot notes and habits) sends a text copy to your Recycle Bin, then removes it from the app.
+
+## ▌Your data
+
+| What | Where |
+|---|---|
+| Chats, to-dos, People, email summaries, Autopilot notes | `data\secretary.db` on your PC |
+| Google, Canvas and Telegram keys | `data\vault.bin`, encrypted so only your Windows account can open it |
+| Card photos | `data\people` |
+
+Nothing is sent to an AI service. Google (Gmail, Calendar) and Telegram only see what they already handle; Telegram alerts show the subject and a one-line summary, or the sender only if you choose.
+`data\` and `logs\` are never part of this repo.
+
+## ▌Requirements
 
 - Windows 10/11, Python 3.12+, Google Chrome.
 - NVIDIA GPU(s). Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
 - A llama.cpp CUDA build and a GGUF model. These are too big for the repo, so download them separately.
 
-## Install
+## ▌Install
 
 1. Put llama.cpp in `ai\llama\`. Rename `llama-server.exe` to `Secretary AI.exe`.
 2. Put the model in `ai\model\`. If your file names or GPUs differ, edit `LLAMA_ARGS` in `app\config.py`.
@@ -63,29 +140,22 @@ Press **Images** in the main window, then **Turn on**.
 5. Run `py -m pip install pypdf`.
 6. Double-click `Secretary.pyw`.
 
-## Connect your accounts
+## ▌Connect your accounts
 
-Keys are kept in an encrypted vault (`data\vault.bin`) that only your Windows account can open.
-
-- **Google**: press **Connect Google** in the app. You need your own OAuth client.
+- **Google**: press **Connect Google** in Settings. You need your own OAuth client. It asks for Calendar and Gmail access (read, drafts and labels); the lock above still applies.
 - **Canvas**: press **Canvas**. Enter your school's Canvas address and an access token (Canvas → Account → Settings → New Access Token), then press **Save & test**.
 - **Telegram**: run this once in PowerShell, in this folder:
   ```powershell
   py -I -c "import sys; sys.path.insert(0,'.'); from app import vault; vault.put('telegram', {'token': 'BOT_TOKEN', 'chat': 'YOUR_CHAT_ID'})"
   ```
 
-## Safety
-
-These rules are built into the code, not just the AI's instructions:
-
-- Calendar changes, emails and texts happen only after you press Approve. `tests\safety.py` checks this.
-- Canvas is read-only.
-- Phone numbers must come from you or your contacts, never from the AI.
-## Files
+## ▌Files
 
 ```
-Secretary.pyw   start here
-app\            the app
-tests\          safety.py, smoke.py
-TESTING.md      checklist for testing by hand
+Secretary.pyw     start here
+app\              the app (app\ui has the pages)
+docs\img\         README pictures (demo data)
+tests\            safety.py, smoke.py
+testing\          fake pages for testing Autopilot by hand
+TESTING.md        checklist for testing by hand
 ```

@@ -26,6 +26,9 @@ def configured():
 
 
 def api(method, timeout=70, **params):
+    """timeout = how long this PC waits. poll = how long Telegram holds getUpdates open (long polling)."""
+    if "poll" in params:
+        params["timeout"] = params.pop("poll")
     req = urllib.request.Request(f"https://api.telegram.org/bot{_cfg()['token']}/{method}",
                                  data=json.dumps(params).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
@@ -63,10 +66,18 @@ def send(text, buttons=None, chat=None, silent=False):
         params = {"chat_id": chat, "text": p, "disable_web_page_preview": True, "disable_notification": silent}
         if buttons and i == len(parts) - 1:
             params["reply_markup"] = {"inline_keyboard": [[{"text": b, "callback_data": d} for b, d in buttons]]}
-        try:
-            mid = api("sendMessage", **params)["result"]["message_id"]
-        except Exception as e:
-            config.log("telegram send failed:", type(e).__name__)
+        for attempt in range(3):                          # a dropped connection shouldn't lose an alert
+            try:
+                mid = api("sendMessage", timeout=20, **params)["result"]["message_id"]
+                break
+            except urllib.error.HTTPError as e:
+                config.log("telegram send failed: HTTP", e.code)
+                if e.code != 429:
+                    break
+                time.sleep(5)
+            except Exception as e:
+                config.log("telegram send failed:", type(e).__name__, "(try", attempt + 1, "of 3)")
+                time.sleep(3)
     return mid
 
 
@@ -99,6 +110,11 @@ def decide(aid, decision, where):
                 text=f"{row['summary']}\n\n{text}" + ("" if where == "telegram" else " (from the app)"))
         except Exception:
             pass
+    try:                             # Autopilot learns from Approve / Cancel on the cards it made
+        from . import spotter
+        spotter.on_decided(aid, decision)
+    except Exception as e:
+        config.log("habit feedback failed:", type(e).__name__, e)
     return ok, text
 
 
@@ -250,6 +266,32 @@ def _edit_photo(file_id, caption, turn_on=False):
         send(f"Couldn't edit the photo: {e}")
 
 
+PEOPLE_WORDS = re.compile(r"\b(met|meet|card|contact|person|people|save|business|name ?tag|linkedin)\b", re.I)
+
+
+def _people_photo(file_id, caption):
+    from . import people
+    send("👤 Reading the card on your PC…", silent=True)
+    try:
+        res, _ = people.add_photo(_download(file_id), caption, "photo")
+        if not res:
+            send("I couldn't find a name in that photo. Add a caption like \"met her at the career fair\" or type the name.")
+    except Exception as e:
+        config.log("telegram: people photo failed:", type(e).__name__, e)
+        send(f"Couldn't read that photo: {type(e).__name__}")
+
+
+def _people_vcf(file_id):
+    from . import people
+    try:
+        r = people.import_vcf(_download(file_id).decode("utf-8", "replace"))
+        send(f"👤 Imported {r['saved']} contacts into People."
+             + (f" {r['duplicates']} have the same name as someone saved: check them on the People page." if r["duplicates"] else ""))
+    except Exception as e:
+        config.log("telegram: vcf import failed:", type(e).__name__, e)
+        send(f"Couldn't import that file: {type(e).__name__}")
+
+
 def _handle(upd):
     chat = _cfg()["chat"]
     cb = upd.get("callback_query")
@@ -267,9 +309,65 @@ def _handle(upd):
                 threading.Thread(target=_edit_photo, args=(pend[0], pend[1], True), daemon=True).start()
             return
         m = re.fullmatch(r"act:(\d+):(approve|cancel)", cb.get("data") or "")
+        h = re.fullmatch(r"hold:(\d+):(\d)", cb.get("data") or "")
+        hk = re.fullmatch(r"hab([kx]):([\d,]+)", cb.get("data") or "")
+        if hk:                                               # Keep all / Skip all new habits
+            from . import habits
+            for hid in hk.group(2).split(","):
+                habits.decide(int(hid), hk.group(1) == "k")
+            note = "Kept ✓" if hk.group(1) == "k" else "Skipped ✕"
+            try:
+                api("editMessageText", timeout=15, chat_id=chat, message_id=cb["message"]["message_id"],
+                    text=(cb["message"].get("text") or "") + "\n\n" + note)
+                api("answerCallbackQuery", timeout=15, callback_query_id=cb["id"], text=note)
+            except Exception:
+                pass
+            return
+        ib = re.fullmatch(r"ibx:(.+)", cb.get("data") or "")
+        if ib:                                               # an Autopilot card (same buttons as the PC notification)
+            from . import inbox
+            ok, note = inbox.do(ib.group(1), "telegram")
+            if ib.group(1).startswith(("hold:", "approve:", "no:")):
+                try:
+                    fid = int(ib.group(1).split(":")[1])
+                    api("editMessageText", timeout=15, chat_id=chat, message_id=cb["message"]["message_id"],
+                        text=(inbox.card(inbox._finding(fid))["title"] if inbox._finding(fid) else "") + "\n\n" + note)
+                except Exception:
+                    pass
+            try:
+                api("answerCallbackQuery", timeout=15, callback_query_id=cb["id"], text=note[:190])
+            except Exception:
+                pass
+            return
+        hb = re.fullmatch(r"hab:(\d+):(yes|no)", cb.get("data") or "")
+        fb = re.fullmatch(r"fb:(\d+):(up|down)", cb.get("data") or "")
         note = ""
-        if m:
+        if hb or fb:                                         # keep / wrong on a habit, or 👍 / 👎 on a suggestion
+            from . import habits
+            if hb:
+                habits.decide(int(hb.group(1)), hb.group(2) == "yes")
+                note = "Kept ✓" if hb.group(2) == "yes" else "Got it, I won't use that ✕"
+            else:
+                habits.thumbs(int(fb.group(1)), fb.group(2) == "up")
+                note = "Thanks, I'll learn from that"
+            try:
+                api("editMessageReplyMarkup", timeout=15, chat_id=chat, message_id=cb["message"]["message_id"],
+                    reply_markup={"inline_keyboard": []})
+                if hb:
+                    api("editMessageText", timeout=15, chat_id=chat, message_id=cb["message"]["message_id"],
+                        text=(cb["message"].get("text") or "") + "\n\n" + note)
+            except Exception:
+                pass
+        elif m:
             ok, note = decide(int(m.group(1)), m.group(2), "telegram")
+        elif h:                                              # Autopilot: "Hold Thu 4pm" for a scheduling question
+            from . import spotter
+            ok, note = spotter.hold(int(h.group(1)), int(h.group(2)), "telegram")
+            try:
+                api("editMessageReplyMarkup", timeout=15, chat_id=chat, message_id=cb["message"]["message_id"],
+                    reply_markup={"inline_keyboard": []})
+            except Exception:
+                pass
         try:
             api("answerCallbackQuery", timeout=10, callback_query_id=cb["id"], text=note[:190])
         except Exception:
@@ -283,6 +381,12 @@ def _handle(upd):
     text = (msg.get("text") or msg.get("caption") or "").strip()
     doc = msg.get("document") or {}
     photo = (msg.get("photo") or [None])[-1] or (doc if str(doc.get("mime_type", "")).startswith("image/") else None)
+    if doc and (str(doc.get("file_name", "")).lower().endswith(".vcf") or "vcard" in str(doc.get("mime_type", ""))):
+        threading.Thread(target=_people_vcf, args=(doc["file_id"],), daemon=True).start()     # iPhone contacts export
+        return
+    if photo and (not text or PEOPLE_WORDS.search(text)):  # a business card / name tag: People
+        threading.Thread(target=_people_photo, args=(photo["file_id"], text), daemon=True).start()
+        return
     if photo:                                             # a photo with a caption: edit it with the Image maker
         threading.Thread(target=_edit_photo, args=(photo["file_id"], text), daemon=True).start()
         return
@@ -319,7 +423,7 @@ def worker():
     config.log("telegram: listening")
     while True:
         try:
-            res = api("getUpdates", offset=db.kv_get("tg_offset", 0), timeout=50,
+            res = api("getUpdates", offset=db.kv_get("tg_offset", 0), timeout=65, poll=50,
                       allowed_updates=["message", "callback_query"])
             for upd in res.get("result", []):
                 db.kv_set("tg_offset", upd["update_id"] + 1)

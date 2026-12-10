@@ -1,0 +1,444 @@
+"""Autopilot, stage 2: the spotter. Looks at the new screen text the watcher saved and finds:
+- scheduling questions ("free Thursday?")  -> 3 good times from the calendar + a reply to copy (popup + Telegram)
+- events and deadlines ("Quiz Fri 3pm")    -> an Approve card to add it to the calendar
+- tasks and promises ("I'll send it tonight", "can you send me...") -> an Approve card to add a to-do
+
+Step 1 is cheap rules (no AI). Only text that matches goes to Qwen4 (step 2), in the background: chat always goes first,
+and it waits while the Image maker is on. Nothing is added to the calendar or to-dos without the user's Approve."""
+import hashlib
+import json
+import os
+import queue
+import re
+import subprocess
+import threading
+import time
+from datetime import datetime, timedelta
+
+from . import config, db
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+RULES = {
+    "schedule": re.compile(
+        r"\b(are|r) (you|u) (free|around|available|busy)\b|\bwhen (are|r) (you|u) (free|around|available)\b"
+        r"|\bwhat time (works|is good|is best)\b|\bwhen works\b|\bwhen'?s good\b|\blet'?s (meet|hang|call|grab|get|talk|catch up)\b"
+        r"|\b(can|could|should) we (meet|talk|call|hop on|catch up|grab)\b|\bwanna (meet|hang|call|grab)\b"
+        r"|\bfree (this|next|tomorrow|tonight|on|at|mon|tue|wed|thu|fri|sat|sun)|\b(re)?schedule\b|\bavailability\b"
+        r"|\bdoes .{1,20} work for (you|u)\b|\bwhat day works\b", re.I),
+    "when": re.compile(
+        r"\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day)?\b|\btomorrow\b|\btonight\b|\bnext week\b|\bthis (week|weekend)\b"
+        r"|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2}/\d{1,2}\b"
+        r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}\b", re.I),
+    "thing": re.compile(
+        r"\b(due|deadline|exam|quiz|midterm|final|test|submit|submission|interview|appointment|meeting|reservation|flight"
+        r"|rsvp|class|lecture|shift|party|event|webinar)\b|zoom\.us/|meet\.google\.com/|teams\.microsoft\.com/", re.I),
+    "promise": re.compile(
+        r"\bi'?ll (send|do|get|bring|call|text|email|finish|check|look|pay|book|submit)\b|\bi will\b"
+        r"|\b(can|could) (you|u) (send|bring|get|do|check|look|review|call|text|email|book)\b"
+        r"|\bplease (send|submit|review|reply|bring|sign|pay|confirm)\b|\bremind me\b|\bdon'?t forget\b", re.I),
+    "person": re.compile(                       # meeting someone new (People: Autopilot only ASKS before saving)
+        r"\b(nice|great|good|lovely) (to meet|meeting|chatting with|talking with) (you|u)\b|\bmy (number|email|linkedin|insta\w*) is\b"
+        r"|\bhere'?s my (number|email|linkedin|card|contact)\b|\b(let me|i'?d like to|want to) introduce\b|\bmeet my (friend|colleague|coworker)\b",
+        re.I),
+}
+_q = queue.PriorityQueue()       # (0 = Ctrl+Alt+W, 1 = normal, order, item)
+_order = [0]
+_recent = {}                     # hash of a text snippet -> time it was checked (so the same chat isn't re-checked)
+STATE = {"status": "idle", "checked": 0, "found": 0, "last": "", "fast_until": 0.0}
+
+
+def _lines_matching(lines):
+    """Indexes of lines that hit a rule, and which rules hit."""
+    hits, kinds = [], set()
+    for i, ln in enumerate(lines):
+        k = {name for name, rx in RULES.items() if rx.search(ln)}
+        if "schedule" in k or "promise" in k or "person" in k or ("when" in k and "thing" in k):
+            hits.append(i)
+            kinds |= k
+        elif "when" in k or "thing" in k:
+            kinds |= k
+    # a date on one line and "quiz" on the next counts too
+    if not hits and {"when", "thing"} <= kinds:
+        hits = [i for i, ln in enumerate(lines) if RULES["when"].search(ln) or RULES["thing"].search(ln)]
+    return hits, kinds
+
+
+def feed(text, app, title, context, force=False):
+    """Called by the watcher after each screen read with the new lines (text) and all lines on screen (context).
+    force (Ctrl+Alt+W): Qwen4 reads the whole window first in line, even without a rule hit."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    hits, kinds = _lines_matching(lines)
+    if force:
+        _order[0] += 1
+        pkey = f"p{_order[0]}"
+        _checking(pkey, "Reading this window…", (title or app)[:120], "schedule")
+        _q.put((0, _order[0], {"snippet": "\n".join(lines)[-4000:], "app": app, "title": title, "kinds": sorted(kinds),
+                               "ts": config.now().strftime("%Y-%m-%d %H:%M"), "force": True, "pkey": pkey}))
+        return True
+    if not hits:
+        return False
+    ctx = [ln for ln in context.splitlines() if ln.strip()]
+    keep = set()
+    for h in hits:                      # the hit lines, and the lines around them on the full screen
+        try:
+            j = ctx.index(lines[h])
+        except ValueError:
+            j = None
+        rng = range(max(0, j - 12), min(len(ctx), j + 6)) if j is not None else []
+        keep.update(ctx[k] for k in rng)
+        keep.add(lines[h])
+    snippet = "\n".join(ln for ln in ctx if ln in keep)[:3000] or "\n".join(lines[h] for h in hits)[:3000]
+    key = hashlib.sha1(snippet.lower().encode("utf-8")).hexdigest()
+    now = time.time()
+    for k, t in list(_recent.items()):
+        if now - t > 6 * 3600:
+            _recent.pop(k, None)
+    if key in _recent:
+        return False
+    _recent[key] = now
+    if "schedule" in kinds:
+        STATE["fast_until"] = now + 600          # someone is talking about plans: read the screen every 30 s for 10 min
+    _order[0] += 1
+    pkey = f"p{_order[0]}"
+    hit = lines[hits[0]] if hits else ""
+    if "schedule" in kinds:
+        _checking(pkey, "Someone wants to meet. Finding times…", hit, "schedule")
+    elif "person" in kinds and "promise" not in kinds:
+        return True                              # no "checking" popup for people: the ask comes if it's real
+    elif "promise" in kinds:
+        _checking(pkey, "Spotted a promise or request. Checking…", hit, "promise")
+    else:
+        _checking(pkey, "Spotted a date. Checking…", hit, "date")
+    _q.put((1, _order[0], {"snippet": snippet, "app": app, "title": title, "kinds": sorted(kinds),
+                           "ts": config.now().strftime("%Y-%m-%d %H:%M"), "pkey": pkey}))
+    return True
+
+
+def _checking(pkey, title, line, kind):
+    """The instant popup (within ~2 s of the text appearing); it fills in when Qwen4 is done."""
+    from . import notify
+    label = {"schedule": "FIND A TIME", "promise": "TO-DO", "date": "DATE"}.get(kind, "AUTOPILOT")
+    notify.popup(pkey, title, [f"“{line[:150]}”"] if line else [], [], color={"schedule": "pink", "promise": "green"}.get(kind, "blue"),
+                 label=label, busy=True)
+
+
+def fast_mode():
+    return time.time() < STATE["fast_until"]
+
+
+# ---------------------------------------------------------------- step 2: Qwen4 reads the snippet
+def _dates():
+    today = config.now().date()
+    return "; ".join((today + timedelta(days=i)).strftime("%a %b %d = %Y-%m-%d").replace(" 0", " ")
+                     + (" (TODAY)" if i == 0 else " (TOMORROW)" if i == 1 else "") for i in range(14))
+
+
+READ_RULES = """You help the user stay on top of plans. You get text read from the user's screen (OCR, may be messy).
+Find ONLY things that matter to the user personally:
+- "schedule_request": someone asks to find a time to meet/call/hang out with the user, or the user asks someone (not
+  when a time is already agreed)
+- "event": a specific meeting, class, appointment, plan or party with a date (and time if given), including a time that
+  was just agreed in a chat
+- "deadline": something due / an exam or quiz / a submission with a date
+- "task": something the user promised to do ("I'll send it tonight") or was asked to do ("can you send me the notes?")
+- "person": the user just met someone new or got their contact details ("nice meeting you", an intro, a shared number);
+  title = the person's name, quote = what was said about them
+Ignore ads, news, web pages about other people, menus, code, the user's own calendar or to-do lists, and anything in the
+past. If nothing matters, return {"items": []}.
+Answer compact JSON only. Leave out any field that's empty or unknown:
+{"items": [{"kind": "schedule_request|event|deadline|task|person", "title": "short, e.g. Coffee with Sam", "with": "person",
+ "date": "YYYY-MM-DD", "time": "HH:MM", "duration_min": 60, "earliest_date": "YYYY-MM-DD", "latest_date": "YYYY-MM-DD",
+ "earliest_time": "HH:MM (after 6pm = 18:00)", "latest_time": "HH:MM (before noon = 12:00)", "sure": false only if
+ guessing, "quote": "the exact words, max 80 chars"}]}"""
+
+
+def read_snippet(item):
+    from . import llm
+    # The fixed instructions come first and never change, so Qwen4 keeps them in memory between reads and only has to
+    # read the new screen text (much faster). Today's dates change once a day; the screen text goes last.
+    prompt = f"""{READ_RULES}
+Dates: {_dates()}. Now: {config.now().strftime('%a %b %d %I:%M %p')}.
+App: {item['app']} | Window: {item['title'][:120]}
+SCREEN TEXT:
+{item['snippet']}"""
+    r = llm.json_call(prompt, max_tokens=500, purpose="screen")
+    out = []
+    for it in (r.get("items") or [])[:5]:
+        if isinstance(it, dict) and it.get("kind") in ("schedule_request", "event", "deadline", "task", "person") and it.get("title"):
+            out.append(it)
+    return out
+
+
+def _words(t):
+    return {w for w in re.findall(r"[a-z0-9]+", (t or "").lower()) if len(w) > 2 and w not in ("due", "the", "send", "for")}
+
+
+def _merge(found):
+    """One card per thing: a to-do and a deadline (or two events) about the same thing become one."""
+    out = []
+    for it in sorted(found, key=lambda x: {"schedule_request": 0, "event": 1, "deadline": 2, "task": 3}[x["kind"]]):
+        w = _words(it["title"])
+        if any(len(w & _words(o["title"])) >= max(1, min(len(w), len(_words(o["title"]))) // 2 + 1) or
+               (w and w == _words(o["title"])) for o in out):
+            continue
+        out.append(it)
+    return out
+
+
+# ---------------------------------------------------------------- findings
+def _key(it):
+    return f"{it['kind']}|{re.sub(r'[^a-z0-9]+', ' ', it['title'].lower()).strip()}|{it.get('date') or ''}"
+
+
+def _save(it, item, extra=None):
+    """Store a finding once (the same thing seen again is ignored). Returns its id, or None if it was seen before."""
+    key = _key(it)
+    if db.q("SELECT id FROM findings WHERE key=?", (key,), one=True):
+        return None
+    details = {**it, "app": item["app"], "window": item["title"][:200], **(extra or {})}
+    return db.run("INSERT INTO findings(ts, kind, title, details, key, status) VALUES(?,?,?,?,?,?)",
+                  (config.now().strftime("%Y-%m-%d %H:%M"), it["kind"], it["title"][:200],
+                   json.dumps(details, ensure_ascii=False), key, "new"))
+
+
+def _when(it):
+    try:
+        d = datetime.strptime(it["date"], "%Y-%m-%d")
+    except (ValueError, TypeError, KeyError):
+        return None, False
+    if it.get("time"):
+        try:
+            h, m = map(int, it["time"].split(":")[:2])
+            return d.replace(hour=h, minute=m).astimezone(), False
+        except ValueError:
+            pass
+    return d.astimezone(), True
+
+
+def _on_calendar(title, start):
+    """True if something with a similar title is already on the calendar that day."""
+    from . import google
+    if not google.status()["connected"]:
+        return False
+    day0 = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    timed, all_day = google.busy(day0, day0 + timedelta(days=1))
+    words = {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2}
+    for t in [x[2] for x in timed] + [x[1] for x in all_day]:
+        if words and len(words & set(re.findall(r"[a-z0-9]+", t.lower()))) >= max(1, len(words) // 2):
+            return True
+    return False
+
+
+def handle(it, item):
+    from . import google, inbox
+    sure = it.get("sure", True) is not False
+    tag = "" if sure else "Not sure: "
+    if it["kind"] == "person":                   # People: only ASK ("Save Jordan to People?")
+        from . import people
+        people.spot(it, item)
+        return
+    if it["kind"] == "schedule_request":
+        if not google.status()["connected"]:
+            return
+        fid = _save(it, item)
+        if not fid:
+            return
+        from . import planner
+        for attempt in range(4):                 # Google can time out for a moment: try again instead of giving up
+            try:
+                plan = planner.suggest(it, item)
+                if plan["times"]:
+                    break
+            except Exception as e:
+                if attempt == 3:
+                    db.run("DELETE FROM findings WHERE id=?", (fid,))      # so the next read can try again
+                    raise
+                config.log("autopilot: finding times failed, retrying:", type(e).__name__)
+            time.sleep(8)
+        if not plan["times"]:
+            db.run("DELETE FROM findings WHERE id=?", (fid,))
+            return
+        db.run("UPDATE findings SET details=?, status='suggested' WHERE id=?",
+               (json.dumps({**it, "app": item["app"], "window": item["title"][:200], **plan}, ensure_ascii=False), fid))
+        inbox.announce(fid, _take_pkey(item), tg=False)       # times show at once...
+        try:                                                  # ...then Qwen4 makes the reply sound natural
+            reply = planner.polish_reply(it, plan)
+            db.run("UPDATE findings SET details=json_set(details, '$.reply', ?) WHERE id=?", (reply, fid))
+            inbox.popup(fid)
+        except Exception as e:
+            if type(e).__name__ == "Preempted":
+                pass
+            config.log("autopilot: reply polish skipped:", type(e).__name__)
+        inbox.announce_telegram(fid)
+        STATE["found"] += 1
+        return
+    start, all_day = _when(it)
+    if it["kind"] in ("event", "deadline") and start:
+        if start < config.now() - timedelta(hours=1):
+            return
+        for attempt in range(4):                 # Google can time out for a moment: try again
+            try:
+                already = _on_calendar(it["title"], start)
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(8)
+        if already:
+            return
+        fid = _save(it, item)
+        if not fid:
+            return
+        dur = max(15, min(600, int(it.get("duration_min") or 60)))
+        end = None if all_day else start + timedelta(minutes=dur if it["kind"] == "event" else 30)
+        title = it["title"] if it["kind"] == "event" else f"Due: {it['title']}" if not it["title"].lower().startswith("due") \
+            else it["title"]
+        when = start.strftime("%a %b %d") if all_day else google._fmt(start)
+        desc = f"Added by Secretary Autopilot from {item['app']}: \"{(it.get('quote') or '')[:200]}\""
+        args = {"title": title, "start": start.isoformat(), "end": end.isoformat() if end else None, "all_day": all_day,
+                "location": "", "description": desc}
+        row = db.add_action("calendar_add", args, f"{tag}Add event: {title}",
+                            f"{when}\nSeen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
+        db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
+        inbox.announce(fid, _take_pkey(item))
+        STATE["found"] += 1
+        return
+    if it["kind"] in ("task", "deadline"):
+        fid = _save(it, item)
+        if not fid:
+            return
+        args = {"text": it["title"][:200]}
+        if start:
+            remind = start if not all_day else start.replace(hour=9)
+            args.update(due=start.strftime("%a %b %d" if all_day else "%a %b %d, %I:%M %p").replace(" 0", " "),
+                        remind_at=remind.isoformat())
+        row = db.add_action("todo_add", args, f"{tag}Add to-do: {it['title'][:120]}",
+                            (f"Due {args['due']}\n" if args.get("due") else "")
+                            + f"Seen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
+        db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
+        inbox.announce(fid, _take_pkey(item))
+        STATE["found"] += 1
+
+
+def _take_pkey(item):
+    """The first card found replaces the "checking…" popup; later ones get their own."""
+    return item.pop("pkey", None)
+
+
+def notify_plain(title, line="", key=None):
+    """A short popup with no buttons (e.g. "Can't read this window")."""
+    from . import notify
+    notify.popup(key or f"s{time.time()}", title, [line] if line else [], [], color="grey", label="AUTOPILOT")
+
+
+def worker():
+    from . import imagegen, llm
+    for _ in range(60):                     # pre-read the instructions once Qwen4 is up, so the first real read is quick
+        try:
+            if llm.STATE["status"] == "ready" and not llm.STATE["warming"]:
+                read_snippet({"app": "none", "title": "warm-up", "snippet": "(empty)"})
+                break
+        except Exception:
+            pass
+        time.sleep(10)
+    while True:
+        item = _q.get()[2]
+        while imagegen.STATE["status"] != "off" or llm.PAUSED["why"]:
+            STATE["status"] = "waiting (Image maker is on)"
+            time.sleep(10)
+        for attempt in range(6):
+            try:
+                STATE["status"] = "reading"
+                found = _merge(read_snippet(item))
+                before = STATE["found"]
+                STATE.update(checked=STATE["checked"] + 1, last=config.now().strftime("%I:%M %p").lstrip("0"))
+                for it in found:
+                    try:
+                        handle(it, item)
+                    except Exception as e:
+                        config.log("autopilot: handling a finding failed:", type(e).__name__, e)
+                if item.get("pkey"):                     # nothing came of it: replace or remove the "checking…" popup
+                    if item.get("force"):
+                        notify_plain("Nothing new to add from this window",
+                                     "Already in your Inbox, or no plans, deadlines or promises here.", item["pkey"])
+                    else:
+                        from . import notify
+                        notify.close_popup(item["pkey"])
+                break
+            except llm.Preempted:
+                STATE["status"] = "waiting (you're chatting)"
+                time.sleep(20)
+            except Exception as e:
+                config.log("autopilot spotter:", type(e).__name__, e)
+                time.sleep(30)
+        if item.get("pkey"):                             # gave up: don't leave a "checking…" popup behind
+            from . import notify
+            notify.close_popup(item["pkey"])
+        STATE["status"] = "idle"
+
+
+def hold(fid, i, where):
+    """The user tapped "Hold <time>" (window or Telegram): add that time to the calendar. The tap is the approval, so
+    it goes through the same locked path as every Approve click (telegram.decide -> tools.execute)."""
+    from . import telegram
+    r = db.q("SELECT * FROM findings WHERE id=?", (int(fid),), one=True)
+    if not r:
+        return False, "That suggestion is gone."
+    d = json.loads(r["details"] or "{}")
+    times = d.get("times") or []
+    if not 0 <= int(i) < len(times):
+        return False, "That time isn't there any more."
+    if d.get("held") is not None:
+        return False, "Already on your calendar: " + times[int(d["held"])]["label"]
+    t = times[int(i)]
+    title = r["title"] + (f" with {d['with']}" if d.get("with") and d["with"].lower() not in r["title"].lower() else "")
+    args = {"title": title, "start": t["start"], "end": t["end"], "all_day": False, "location": "",
+            "description": f"Held by Secretary Autopilot (suggested from {d.get('app', 'a chat')})"}
+    row = db.add_action("calendar_add", args, f"Add event: {title}", t["label"])
+    ok, text = telegram.decide(row["id"], "approve", where)
+    if ok:
+        d["held"] = int(i)
+        db.run("UPDATE findings SET details=?, status='held' WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+        from . import habits
+        habits.log_feedback("hold", r["id"], {"kind": r["kind"], "title": r["title"], "took": t["label"],
+                                              "offered": [x["label"] for x in times]})
+    return ok, text
+
+
+def on_decided(aid, decision):
+    """An Approve / Cancel on a card Autopilot made: remember it for habit learning."""
+    r = db.q("SELECT id, kind, title, details FROM findings WHERE json_extract(details, '$.action')=?", (int(aid),), one=True)
+    if r:
+        from . import habits
+        d = json.loads(r["details"] or "{}")
+        habits.log_feedback("approve" if decision == "approve" else "cancel", r["id"],
+                            {"kind": r["kind"], "title": r["title"], "date": d.get("date"), "time": d.get("time"),
+                             "seen_in": d.get("app")})
+
+
+def dismiss(fid):
+    r = db.q("SELECT kind, title, details FROM findings WHERE id=?", (int(fid),), one=True)
+    if r:
+        d = json.loads(r["details"] or "{}")
+        if r["kind"] == "schedule_request":
+            from . import habits
+            habits.log_feedback("ignore", int(fid), {"kind": r["kind"], "title": r["title"],
+                                                     "offered": [x["label"] for x in d.get("times") or []]})
+        aid = d.get("action")
+        if aid:
+            a = db.action(aid)
+            if a and a["status"] == "waiting":
+                from . import telegram
+                telegram.decide(aid, "cancel", "app")
+        db.run("UPDATE findings SET status='dismissed' WHERE id=?", (int(fid),))
+
+
+def recent(limit=20):
+    rows = db.q("SELECT * FROM findings ORDER BY id DESC LIMIT ?", (limit,))
+    for r in rows:
+        r["details"] = json.loads(r["details"] or "{}")
+        aid = r["details"].get("action")
+        if aid:
+            a = db.action(aid)
+            r["action_status"] = a["status"] if a else None
+    return rows

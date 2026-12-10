@@ -231,8 +231,39 @@ class approved:
         return False
 
 
+class only:
+    """A narrow exception to the lock, for Email: with google.only("draft") may ONLY create a Gmail draft (never send);
+    with google.only("archive") may ONLY remove the INBOX label (used right after the user pressed Approve on a tidy-up)."""
+
+    def __init__(self, what):
+        assert what in ("draft", "archive")
+        self.what = what
+
+    def __enter__(self):
+        _guard.only = self.what
+        return self
+
+    def __exit__(self, *exc):
+        _guard.only = None
+        return False
+
+
+def _narrow_ok(method, url, body):
+    what, path = getattr(_guard, "only", None), url.split("?")[0]
+    if method.upper() != "POST" or not what:
+        return False
+    if what == "draft":
+        return path == GMAIL + "/drafts"
+    if what == "archive":
+        return (path.startswith(GMAIL + "/messages/") and path.endswith("/modify") and path.count("/") == GMAIL.count("/") + 3
+                and body == {"addLabelIds": [], "removeLabelIds": ["INBOX"]})
+    return False
+
+
 def api(method, url, params=None, body=None):
-    if method.upper() != "GET":
+    if method.upper() != "GET" and _narrow_ok(method, url, body):
+        config.log("google: allowed", getattr(_guard, "only", ""), "(email feature)")
+    elif method.upper() != "GET":
         aid = getattr(_guard, "aid", None)
         if not aid:
             config.log("BLOCKED a Google change without approval:", method, url.split("?")[0].rsplit("/", 2)[-2:])
@@ -321,6 +352,30 @@ def list_events(start, end, query=None):
                 found.append((e.get("start", {}).get("dateTime") or e.get("start", {}).get("date"), _event_out(e, cal)))
     found.sort(key=lambda x: _local(x[0]) if "T" in x[0] else datetime.fromisoformat(x[0]).replace(tzinfo=config.now().tzinfo))
     return [f for _, f in found]
+
+
+def busy(start, end):
+    """Read-only: timed events between start and end as (start_dt, end_dt, title), for finding free time.
+    All-day events (holidays, birthdays) don't block time; they're returned separately as (date, title)."""
+    timed, all_day = [], []
+    for cal in calendars():
+        p = {"timeMin": start.isoformat(), "timeMax": end.isoformat(), "singleEvents": "true", "orderBy": "startTime",
+             "maxResults": 250}
+        try:
+            items = api("GET", f"{CAL}/calendars/{urllib.parse.quote(cal['id'])}/events", p).get("items", [])
+        except RuntimeError as e:
+            config.log("calendar busy read failed for one calendar:", e)
+            continue
+        for e in items:
+            if e.get("status") == "cancelled" or e.get("transparency") == "transparent":
+                continue
+            s, en = e.get("start", {}), e.get("end", {})
+            if s.get("dateTime"):
+                timed.append((_local(s["dateTime"]), _local(en.get("dateTime") or s["dateTime"]), e.get("summary", "")))
+            elif s.get("date"):
+                all_day.append((s["date"], e.get("summary", "")))
+    timed.sort()
+    return timed, all_day
 
 
 def get_event(eid):

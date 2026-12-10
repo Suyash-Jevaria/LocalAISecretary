@@ -8,11 +8,46 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, pages, recycle, research, telegram
+from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, pages, recycle, research, telegram, watcher, window
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
 _quit = threading.Event()
+
+
+def _person_card(x):
+    from . import people
+    i = x["info"]
+    sub = " · ".join(v for v in (i.get("role"), i.get("org") or i.get("school")) if v)
+    return {"id": x["id"], "name": x["name"], "sub": sub, "met": i.get("met_where") or "", "met_when": i.get("met_when") or "",
+            "tags": x["tags"], "important": bool(x["important"]), "archived": bool(x["archived"]), "photo": x["photo"],
+            "followup": x["followup_state"] in ("scheduled", "asked"), "best": i.get("best_contact") or "",
+            "brief": people.brief(x, 2), "updated": x["updated"]}
+
+
+def _mail_count():
+    try:
+        from . import mail
+        return len(mail.needs())
+    except Exception:
+        return 0
+
+
+def _people_count():
+    try:
+        from . import people
+        return len(people.needs())
+    except Exception:
+        return 0
+
+
+def _inbox_count():
+    """Cards waiting for the user in the Inbox (Autopilot finds + new habits to keep or skip)."""
+    from . import inbox
+    try:
+        return inbox.waiting_count() + db.q("SELECT COUNT(*) n FROM habits WHERE status='proposed'", one=True)["n"]
+    except Exception:
+        return 0
 
 
 def state():
@@ -33,6 +68,11 @@ def state():
             "google": google.status(),
             "canvas": canvas.status(),
             "images": imagegen.status(),
+            "autopilot": {"on": watcher.settings()["on"], "paused_until": watcher.status()["paused_until"]},
+            "go_req": dict(__import__("app.inbox", fromlist=["OPEN_REQ"]).OPEN_REQ),   # "show this page" (main window)
+            "inbox": _inbox_count(),
+            "people_needs": _people_count(),
+            "mail_needs": _mail_count(),
             "image_mode": {"on": bool(s.get("image_mode")), "running": bool(llm.STATE.get("vision")),
                            "available": config.vision_ready(), "switch": llm.switch_progress()},
             "research": [r for r in research.jobs(8) if r["status"] in ("queued", "running", "saving")],
@@ -73,6 +113,53 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("index.html", "text/html; charset=utf-8")
         if u.path == "/about":
             return self._file("about.html", "text/html; charset=utf-8")
+        if u.path == "/theme.css":                    # shared look for every page (colors per kind of thing)
+            from .pages import THEME_CSS
+            return self._send(200, THEME_CSS.encode("utf-8"), "text/css; charset=utf-8")
+        if u.path == "/api/track":                    # Track page: work log, deadlines, subscriptions, meetings
+            from . import meetings, tracking
+            return self._send(200, {**tracking.data(), **meetings.upcoming(),
+                                    "track": db.kv_get("track_settings") or {"where": True}})
+        if u.path == "/api/mail":                     # the Email page (what was sorted; no email text is stored)
+            from . import mail
+            f = (urllib.parse.parse_qs(u.query).get("f") or ["all"])[0]
+            rows = mail.items(f)
+            counts = db.q("SELECT SUM(urgent=1 AND status='alerted') u, SUM(draft_id!='') d, COUNT(*) n FROM emails WHERE status!='error'", one=True)
+            return self._send(200, {"emails": rows, "state": mail.STATE, "settings": mail.settings(),
+                                    "tidy": db.kv_get("mail_tidy") or {}, "counts": dict(counts),
+                                    "bills": db.q("SELECT service, amount, due, recurring, ts FROM bills ORDER BY ts DESC LIMIT 30"),
+                                    "style": (db.kv_get("mail_style") or {}).get("text", "")})
+        if u.path == "/api/people":                   # the People page: search / filter / tags
+            from . import people
+            qs2 = urllib.parse.parse_qs(u.query)
+            g = lambda k: (qs2.get(k) or [""])[0]
+            rows = people.search(g("q"), g("f") or "all", g("tag"))
+            opened = db.kv_get("people_open")
+            if opened:
+                db.kv_set("people_open", None)
+            return self._send(200, {"people": [_person_card(x) for x in rows], "tags": people.all_tags(),
+                                    "pending": people.pending(), "open": opened,
+                                    "counts": {"all": db.q("SELECT COUNT(*) n FROM people WHERE archived=0", one=True)["n"],
+                                               "archived": db.q("SELECT COUNT(*) n FROM people WHERE archived=1", one=True)["n"]}})
+        mp = re.fullmatch(r"/api/people/(\d+)", u.path)
+        if mp:
+            from . import people
+            x = people.get(int(mp.group(1)))
+            if not x:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, {**_person_card(x), "info": x["info"], "facts": people.facts(x["id"]),
+                                    "nudge_weeks": x["nudge_weeks"], "draft": db.kv_get(f"pdraft_{x['id']}", "")})
+        mp = re.fullmatch(r"/people/photo/([0-9a-f]{16}\.jpg)", u.path)
+        if mp:
+            from . import people
+            path = os.path.join(people.PHOTOS, mp.group(1))
+            if not os.path.exists(path):
+                return self._send(404, {"error": "not found"})
+            with open(path, "rb") as f:
+                return self._send(200, f.read(), "image/jpeg")
+        if u.path == "/api/today":                    # the Today page (read-only)
+            from . import today
+            return self._send(200, today.data())
         if u.path == "/api/ping":
             return self._send(200, {"app": "secretary"})
         if u.path == "/api/state":
@@ -116,6 +203,40 @@ class Handler(BaseHTTPRequestHandler):
             if not job:
                 return self._send(404, {"error": "not found"})
             return self._send(200, pages.quick(qid, job["title"], job["text"], job.get("solve"), job.get("mode")).encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/autopilot":                     # the Autopilot window (settings, pause, what it saw)
+            return self._send(200, pages.autopilot_window().encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/api/autopilot":
+            from . import planner, spotter
+            return self._send(200, {"status": watcher.status(), "counts": watcher.counts(),
+                                    "notes": watcher.recent_notes(), "today": watcher.activity_today(),
+                                    "spotter": {k: spotter.STATE[k] for k in ("status", "checked", "found", "last")},
+                                    "prefs": planner.prefs()})
+        if u.path == "/suggest":                       # Autopilot suggestions (meeting times, things to approve)
+            return self._send(200, pages.suggest_window().encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/habits":                        # learned habits: confirm / wrong / edit / add
+            return self._send(200, pages.habits_window().encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/api/popups":                    # the popup helper (app/popup.py) asks for new popups
+            from . import notify
+            try:
+                after = int(urllib.parse.parse_qs(u.query).get("after", ["0"])[0])
+            except ValueError:
+                after = 0
+            pops, seq = notify.popups_after(after)
+            return self._send(200, {"popups": pops, "seq": seq, "keep": bool(watcher.settings().get("popup_keep"))})
+        if u.path == "/api/inbox":                     # the Inbox panel in the main window
+            from . import habits, inbox, spotter
+            st = watcher.status()
+            return self._send(200, {"items": inbox.items(40), "habits": habits.all_habits("proposed"),
+                                    "autopilot": {"on": st["on"], "paused_until": st["paused_until"],
+                                                  "status": st["status"], "last_scan": st["last_scan"],
+                                                  "skipped": st["skipped"], "thinking": spotter.STATE["status"]}})
+        if u.path == "/api/habits":
+            from . import habits
+            return self._send(200, {"habits": habits.all_habits(), "state": habits.STATE,
+                                    "taps": db.q("SELECT COUNT(*) n FROM feedback", one=True)["n"]})
+        if u.path == "/api/suggest":
+            from . import spotter
+            return self._send(200, {"items": spotter.recent(25)})
         if u.path == "/images":                        # the Image maker window
             return self._send(200, pages.images_window().encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/images":
@@ -275,6 +396,71 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/about":
             db.kv_set("about", str(body.get("text") or "")[:6000].strip())
             return self._send(200, {"ok": True})
+        if p == "/api/track/settings":                # travel time, prep time, "where was I?" on/off
+            ms = db.kv_get("meet_settings") or {}
+            for k in ("travel_min", "prep_min"):
+                if k in body:
+                    ms[k] = max(0, min(180, int(body[k] or 0)))
+            if "meet_on" in body:
+                ms["on"] = bool(body["meet_on"])
+            db.kv_set("meet_settings", ms)
+            if "where" in body:
+                db.kv_set("track_settings", {"where": bool(body["where"])})
+            return self._send(200, {"ok": True})
+        if p.startswith("/api/mail/"):                # Email page: check now / settings / tidy-up scan (never sends)
+            from . import mail
+            act = p.rsplit("/", 1)[1]
+            if act == "check":
+                threading.Thread(target=mail.check, daemon=True).start()
+                return self._send(200, {"ok": True})
+            if act == "settings":
+                return self._send(200, mail.set_settings(body))
+            if act == "tidy":
+                return self._send(200, mail.find_clutter())
+            if act == "style":
+                return self._send(200, {"style": mail.learn_style(force=True)})
+            return self._send(404, {"error": "unknown"})
+        if p.startswith("/api/people/"):              # People page actions (nothing here touches calendar or email)
+            from . import people
+            act = p.rsplit("/", 1)[1]
+            if act == "add":
+                return self._send(200, {"results": people.add_text(str(body.get("text") or "")[:4000], "page")})
+            if act == "import":
+                return self._send(200, people.import_vcf(str(body.get("vcf") or "")[:5_000_000]))
+            if act == "photo":
+                import base64
+                try:
+                    raw = base64.b64decode(str(body.get("b64") or "").split(",")[-1])
+                except ValueError:
+                    return self._send(400, {"error": "bad image"})
+                res, text = people.add_photo(raw, str(body.get("caption") or "")[:500], "page")
+                return self._send(200, {"results": res, "read": text[:500] if isinstance(text, str) else ""})
+            if act == "update":
+                return self._send(200, {"ok": people.update(int(body.get("id") or 0), body)})
+            if act == "delete":
+                people.delete(int(body.get("id") or 0))
+                return self._send(200, {"ok": True})
+            return self._send(404, {"error": "unknown"})
+        if p == "/api/open":                       # open a Secretary window, or bring the open one to the front
+            page = str(body.get("page") or "/")
+            inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits", "/images": "images",
+                      "/inbox": "inbox", "/people": "people", "/email": "email", "/track": "track", "/today": "today", "/chat": "chat"}
+            if page in inside:                     # these are pages inside the main window now
+                import time
+                from . import inbox
+                inbox.OPEN_REQ.update(t=time.time(), page=inside[page])
+                window.open_app(config.APP_URL + "/#" + inside[page])
+            elif page in window.TITLES:
+                window.open_app(config.APP_URL + page)
+            return self._send(200, {"ok": True})
+        if p == "/api/toast":                      # a button on a Secretary notification (via app/act.py)
+            from . import inbox
+            ok, text = inbox.from_notification(str(body.get("link") or ""))
+            return self._send(200, {"ok": ok, "text": text})
+        if p == "/api/inbox/act":                  # a button on an Inbox card in the main window
+            from . import inbox
+            ok, text = inbox.do(str(body.get("action") or ""), "popup" if body.get("where") == "popup" else "app")
+            return self._send(200, {"ok": ok, "text": text})
         if p == "/api/action":                     # Approve / Cancel a prepared Calendar or Gmail change
             ok, text = telegram.decide(int(body.get("id") or 0), "approve" if body.get("decision") == "approve" else "cancel",
                                        "app")
@@ -315,9 +501,71 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             except (ValueError, RuntimeError, OSError) as e:
                 return self._send(200, {"ok": False, "error": str(e)})
-        if p in ("/api/history/chat", "/api/history/images"):   # delete history: saved to a file in the Recycle Bin
+        if p == "/api/autopilot":                   # on/off, pause, how often, skip lists, scan now
+            ch = {}
+            if "on" in body:
+                ch["on"] = bool(body["on"])
+            if "scan_seconds" in body:
+                ch["scan_seconds"] = max(3, min(3600, int(body["scan_seconds"] or 10)))
+            if "popup_keep" in body:
+                ch["popup_keep"] = bool(body["popup_keep"])
+            for k in ("skip_apps", "skip_words"):
+                if k in body:
+                    ch[k] = [x.strip() for x in str(body[k]).replace(",", "\n").splitlines() if x.strip()][:200]
+            if isinstance(body.get("prefs"), dict):        # meeting-time preferences
+                from . import planner
+                pr, new = planner.prefs(), body["prefs"]
+                for k in ("earliest", "latest"):
+                    if re.fullmatch(r"\d{1,2}:\d{2}", str(new.get(k, ""))):
+                        pr[k] = new[k]
+                for k, lo, hi in (("buffer_min", 0, 240), ("duration_min", 15, 480), ("days_ahead", 1, 30)):
+                    if str(new.get(k, "")).isdigit():
+                        pr[k] = max(lo, min(hi, int(new[k])))
+                if isinstance(new.get("no_days"), list):
+                    pr["no_days"] = [d for d in new["no_days"] if d in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")]
+                ch["prefs"] = pr
+            if ch:
+                watcher.save(**ch)
+            if "pause_minutes" in body:
+                watcher.pause(None if body["pause_minutes"] == "tomorrow" else int(body["pause_minutes"]))
+            if body.get("scan_now"):
+                watcher.scan_now()
+            return self._send(200, {"ok": True, "status": watcher.status()})
+        if p.startswith("/api/habits/"):            # keep / wrong / remove / edit / add / learn now / thumbs
+            from . import habits
+            act, hid = p.rsplit("/", 1)[1], int(body.get("id") or 0)
             try:
-                r = recycle.chat_history() if p.endswith("chat") else recycle.image_history()
+                if act == "decide":
+                    habits.decide(hid, bool(body.get("keep")))
+                elif act == "remove":
+                    habits.remove(hid)
+                elif act in ("edit", "add"):
+                    habits.from_text(str(body.get("text") or ""), hid if act == "edit" else None)
+                elif act == "learn":
+                    if habits.STATE["status"] != "idle":
+                        return self._send(200, {"ok": False, "error": "Already learning."})
+                    threading.Thread(target=habits.learn, daemon=True).start()
+                elif act == "thumbs":
+                    habits.thumbs(hid, bool(body.get("up")))
+                else:
+                    return self._send(404, {})
+                return self._send(200, {"ok": True})
+            except Exception as e:
+                return self._send(200, {"ok": False, "error": str(e)})
+        if p in ("/api/suggest/hold", "/api/suggest/dismiss"):   # Autopilot suggestion buttons
+            from . import spotter
+            if p.endswith("hold"):
+                ok, text = spotter.hold(int(body.get("id") or 0), int(body.get("i") or 0), "app")
+                return self._send(200, {"ok": ok, "text": text})
+            spotter.dismiss(int(body.get("id") or 0))
+            return self._send(200, {"ok": True})
+        if p == "/api/autopilot/delete_note":
+            watcher.delete_note(int(body.get("id") or 0))
+            return self._send(200, {"ok": True})
+        if p in ("/api/history/chat", "/api/history/images", "/api/history/autopilot"):   # saved to the Recycle Bin
+            try:
+                r = recycle.chat_history() if p.endswith("chat") else recycle.image_history() if p.endswith("images") \
+                    else recycle.autopilot_history()
                 return self._send(200, {"ok": True, **r})
             except Exception as e:
                 config.log("history delete failed:", type(e).__name__, e)

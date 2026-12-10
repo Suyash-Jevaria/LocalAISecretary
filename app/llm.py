@@ -228,7 +228,7 @@ _chat_count_lock = threading.Lock()
 _background = set()   # open streams of background calls (research, check-ins, memory): a chat closes them at once
 # Which of Qwen4's 3 cache slots each kind of work uses. Slot 0 keeps the chat's instructions + conversation pre-read;
 # if anything else used it, the next chat would have to re-read ~3,400 tokens (30-90 s). So nothing else may.
-SLOTS = {"chat": 0, "warmup": 0, "research": 1}
+SLOTS = {"chat": 0, "warmup": 0, "research": 1, "screen": 1}   # screen reading keeps its instructions in slot 1
 OTHER_SLOT = 2                                    # quick answers (hotkeys, syllabus), memory, check-ins
 FOREGROUND = {"chat", "quick"}                    # someone is waiting: these interrupt background work
 

@@ -1,0 +1,156 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Autopilot</title><style>/*CSS*/
+.top{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top .sp{flex:1}
+#st{font-size:12px;color:var(--mid)}#st b{color:var(--ink)}#st.on b{color:#4da3ff}#st.paused b{color:#ffb84d}
+#main{flex:1;overflow-y:auto;margin-top:12px;padding-right:4px}
+h3{font:11px var(--mono);letter-spacing:.1em;color:var(--mid);margin:18px 0 8px;font-weight:400}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.info{color:var(--mid);font-size:12px;line-height:1.6}
+.err{color:#ff8080}
+textarea{width:100%;height:90px;background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:8px;font:12px var(--mono);
+resize:vertical;box-sizing:border-box}
+select,input{background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:5px 8px;font:12px var(--mono)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bar{display:grid;grid-template-columns:150px 1fr 50px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+.bar .b{height:8px;background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 7px)}
+.bar .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{border-top:1px solid #2a2a2a;padding:8px 0}.note .k{margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.note .k span{flex:1}.note pre{white-space:pre-wrap;font:12px var(--mono);color:#bbb;margin:0;max-height:3.6em;overflow:hidden}
+.note.open pre{max-height:none}.note button{padding:2px 7px;font-size:11px}
+#power.on{border-color:#4da3ff;color:#000;background:#4da3ff}
+</style></head><body>
+<div class="top"><span class="k">AUTOPILOT</span><span id="st"></span><span class="sp"></span>
+ <button id="power">Turn on</button></div>
+<div id="main">
+ <div class="info">Reads your whole screen every few minutes and keeps the <b>new text</b> it sees, plus which apps you used.
+  No screenshots are kept. Everything stays on this PC. It skips the screen while a window from the skip lists is
+  open anywhere, while the PC is locked, and while you're away. Later stages use these notes to suggest meeting times,
+  catch deadlines and track your work; every change to your calendar or email still waits for your Approve.</div>
+ <h3>PAUSE</h3>
+ <div class="row"><button data-p="15">15 min</button><button data-p="60">1 hour</button><button data-p="240">4 hours</button>
+  <button data-p="tomorrow">Until tomorrow 8 AM</button><button id="resume">Resume</button>
+  <span class="sp" style="flex:1"></span>
+  <button id="now">Read the screen now (Ctrl+Alt+W)</button></div>
+ <h3>POPUPS</h3>
+ <div class="row info"><label><input type="checkbox" id="keep"> Keep popups until I click them</label>
+  <span>(otherwise they fade after 30 seconds; hovering keeps them open)</span></div>
+ <div class="info" style="margin-top:6px">It reads the window you're using as soon as it changes, and re-checks it every
+  <select id="mins"><option value="5">5 sec</option><option value="10">10 sec</option><option value="30">30 sec</option>
+  <option value="60">1 min</option></select> just in case.</div>
+ <h3>SUGGESTIONS</h3>
+ <div class="row"><span id="spot" class="info" style="flex:1"></span>
+  <button id="opensug">Open suggestions</button><button id="openhab">Habits</button></div>
+ <h3>MEETING TIMES IT SUGGESTS</h3>
+ <div class="row info">Between <input id="pe" size="5"> and <input id="pl" size="5">,
+  <input id="pb" size="3"> min gap between events, usual length <input id="pd" size="3"> min,
+  look <input id="pa" size="2"> days ahead. Not on:
+  <span id="pn"></span><button id="savep">Save</button><span id="savedp"></span></div>
+ <h3>TODAY</h3><div id="today" class="info"></div>
+ <h3>SKIP THE SCREEN WHILE THESE ARE OPEN</h3>
+ <div class="cols"><div><div class="info">Apps (program or window name, one per line)</div><textarea id="apps"></textarea></div>
+  <div><div class="info">Words in a window title (one per line)</div><textarea id="words"></textarea></div></div>
+ <div class="row" style="margin-top:6px"><button id="saveskip">Save skip lists</button><span id="saved" class="info"></span></div>
+ <div class="row" style="margin-top:18px"><h3 style="margin:0">WHAT IT SAW</h3><span class="sp" style="flex:1"></span>
+  <span id="counts" class="info"></span>
+  <button id="delhist" title="Save all notes and the app log to a text file in the Recycle Bin, then clear them">Delete history</button></div>
+ <div id="notes"></div>
+</div>
+<script>
+const openPage = page => window.top !== window ? window.top.postMessage({go: page}, location.origin)   // inside the main window
+  : fetch("/api/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({page})});
+const $ = id => document.getElementById(id);
+const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify(body || {})})).json();
+let st = {}, skipLoaded = false, notesSig = "", prefsLoaded = false;
+const open = new Set();
+function render(d) {
+  st = d.status;
+  const p = st.paused_until ? new Date(st.paused_until) : null;
+  $("st").className = !st.on ? "" : p ? "paused" : "on";
+  $("st").innerHTML = !st.on ? "<b>OFF</b> · not watching"
+    : p ? "<b>PAUSED</b> until " + p.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) +
+          (p.toDateString() !== new Date().toDateString() ? " " + p.toLocaleDateString([], {weekday: "short"}) : "")
+    : st.status === "away" ? "<b>ON</b> · you're away, waiting"
+    : st.status === "error" ? '<b class="err">Problem</b> ' + st.detail
+    : "<b>ON</b> · watching" + (st.last_scan ? " · last read " + st.last_scan + " (" + st.last_scan_secs + " s, " +
+        st.last_new_lines + " new lines)" : "") + (st.skipped ? " · " + st.skipped : "");
+  $("power").textContent = st.on ? "Turn off" : "Turn on"; $("power").classList.toggle("on", st.on);
+  if (document.activeElement !== $("mins")) $("mins").value = String(st.scan_seconds);
+  $("keep").checked = !!st.popup_keep;
+  if (!skipLoaded) { $("apps").value = st.skip_apps.join("\n"); $("words").value = st.skip_words.join("\n"); skipLoaded = true; }
+  $("counts").textContent = d.counts.notes + " notes · " + d.counts.activity + " app stretches";
+  const sp = d.spotter;
+  $("spot").textContent = "Qwen4 checked " + sp.checked + " bits of screen and found " + sp.found + " things" +
+    (sp.last ? " (last at " + sp.last + ")" : "") + " · " + sp.status;
+  if (!prefsLoaded) {
+    const p = d.prefs; $("pe").value = p.earliest; $("pl").value = p.latest; $("pb").value = p.buffer_min;
+    $("pd").value = p.duration_min; $("pa").value = p.days_ahead; $("pn").innerHTML = "";
+    for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+      const l = document.createElement("label"); l.style.marginRight = "6px";
+      l.innerHTML = '<input type="checkbox" value="' + day + '"' + (p.no_days.includes(day) ? " checked" : "") + '> ' + day;
+      $("pn").append(l);
+    }
+    prefsLoaded = true;
+  }
+  const max = Math.max(1, ...d.today.map(a => a.minutes));
+  $("today").innerHTML = d.today.length ? "" : "Nothing yet today.";
+  for (const a of d.today) {
+    const r = document.createElement("div"); r.className = "bar";
+    r.innerHTML = '<span class="n"></span><span><div class="b"></div></span><span></span>';
+    r.children[0].textContent = a.app.replace(/\.exe$/i, ""); r.children[0].title = a.app;
+    r.querySelector(".b").style.width = Math.max(2, a.minutes / max * 100) + "%";
+    r.children[2].textContent = a.minutes >= 60 ? Math.floor(a.minutes / 60) + "h " + (a.minutes % 60) + "m" : a.minutes + "m";
+    $("today").append(r);
+  }
+  const sig = d.notes.map(n => n.id).join(","); if (sig === notesSig) return; notesSig = sig;
+  $("notes").innerHTML = d.notes.length ? "" : '<div class="info">No notes yet.</div>';
+  for (const n of d.notes) {
+    const el = document.createElement("div"); el.className = "note" + (open.has(n.id) ? " open" : "");
+    el.innerHTML = '<div class="k"><span></span><button>Show all</button><button>Delete</button></div><pre></pre>';
+    el.querySelector("span").textContent = n.ts.slice(5, 16).replace("-", "/") + " · " + n.app.replace(/\.exe$/i, "") +
+      (n.title ? " · " + n.title.slice(0, 70) : "");
+    el.querySelector("pre").textContent = n.text;
+    const [show, del] = el.querySelectorAll("button");
+    show.textContent = open.has(n.id) ? "Show less" : "Show all";
+    show.onclick = () => { el.classList.toggle("open"); open.has(n.id) ? open.delete(n.id) : open.add(n.id);
+      show.textContent = el.classList.contains("open") ? "Show less" : "Show all"; };
+    del.onclick = async () => { await post("/api/autopilot/delete_note", {id: n.id}); notesSig = ""; tick(); };
+    $("notes").append(el);
+  }
+}
+async function tick() {
+  try { render(await (await fetch("/api/autopilot")).json()); } catch (e) { $("st").textContent = "The Secretary app isn't answering"; }
+}
+(async function loop() { await tick(); setTimeout(loop, 3000); })();
+$("power").onclick = async () => {
+  if (!st.on && !confirm("Turn on Autopilot? It will read your screen every " + st.scan_seconds +
+      " seconds and keep the new text on this PC (skipping private windows). You can pause or turn it off anytime.")) return;
+  await post("/api/autopilot", {on: !st.on}); tick();
+};
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => {
+  await post("/api/autopilot", {pause_minutes: b.dataset.p === "tomorrow" ? "tomorrow" : Number(b.dataset.p)}); tick(); });
+$("resume").onclick = async () => { await post("/api/autopilot", {pause_minutes: 0}); tick(); };
+$("mins").onchange = async () => { await post("/api/autopilot", {scan_seconds: Number($("mins").value)}); tick(); };
+$("keep").onchange = async () => { await post("/api/autopilot", {popup_keep: $("keep").checked}); tick(); };
+$("now").onclick = async () => {
+  if (!st.on) return alert("Turn Autopilot on first.");
+  await post("/api/autopilot", {scan_now: true}); setTimeout(tick, 2500); };
+$("saveskip").onclick = async () => {
+  await post("/api/autopilot", {skip_apps: $("apps").value, skip_words: $("words").value});
+  $("saved").textContent = "Saved."; setTimeout(() => $("saved").textContent = "", 2000); skipLoaded = false; tick();
+};
+$("opensug").onclick = () => window.open("/suggest", "suggest", "width=720,height=860");
+$("openhab").onclick = () => openPage("/habits");
+$("savep").onclick = async () => {
+  const no_days = [...$("pn").querySelectorAll("input:checked")].map(x => x.value);
+  await post("/api/autopilot", {prefs: {earliest: $("pe").value.trim(), latest: $("pl").value.trim(),
+    buffer_min: $("pb").value.trim(), duration_min: $("pd").value.trim(), days_ahead: $("pa").value.trim(), no_days}});
+  prefsLoaded = false; $("savedp").textContent = " Saved."; setTimeout(() => $("savedp").textContent = "", 2000); tick();
+};
+$("delhist").onclick = async () => {
+  if (!confirm("Delete all Autopilot notes and the app log?\n\nThey're saved to a text file in your Recycle Bin, so you can restore them.")) return;
+  const r = await post("/api/history/autopilot");
+  if (!r.ok) return alert("Couldn't delete: " + r.error);
+  notesSig = ""; tick();
+  alert(r.count ? "Deleted. It's in the Recycle Bin as \"" + r.file + "\"." : "There was nothing to delete.");
+};
+</script></body></html>
