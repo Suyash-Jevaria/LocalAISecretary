@@ -9,7 +9,7 @@ Its headline feature is **🩷 Autopilot**: it reads what's on your screen as yo
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-31) · [Install](#install) · [Safety](#safety)
+**Version 3.1** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-31) · [Install](#install) · [Safety](#safety)
 
 > Screenshots use made-up demo data.
 
@@ -28,7 +28,7 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 
 <img src="docs/img/inbox.png" alt="Autopilot finds in the Inbox" width="100%">
 
-[How Autopilot works →](#autopilot)
+[How Autopilot works →](#-autopilot)
 
 ---
 
@@ -36,17 +36,17 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 
 | | Feature | In short |
 |---|---|---|
-| 🩷 | [**Autopilot**](#autopilot) ⭐ | The headline feature. Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
+| 🩷 | [**Autopilot**](#-autopilot) ⭐ | The headline feature. Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
 | 📥 | [**Inbox**](#inbox) | Every Autopilot find, with **Add to calendar**, **Add to-do** or three free times to pick from |
 | ✅ | [**Habits**](#habits) | Learns how you like to schedule things, and only uses the habits you keep |
 | 📅 | [**Today**](#today) | One page with everything that needs you, what's next, deadlines and to-dos |
 | 💬 | [**Chat**](#chat) | Ask anything, in the app or on Telegram. Reads Calendar, Gmail, Canvas, the web and your files |
-| 🟠 | [**Email**](#email) | Sorts Gmail, pings you about urgent mail, drafts replies in your style, tidies promos |
-| 🟣 | [**People**](#people) | Remembers people you meet: follow-ups, birthdays, event briefs, "who do I know at…?" |
-| 🟢 | [**Track**](#track) | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders |
+| 🟠 | [**Email**](#-email) | Sorts Gmail, pings you about urgent mail, drafts replies in your style, tidies promos |
+| 🟣 | [**People**](#-people) | Remembers people you meet: follow-ups, birthdays, event briefs, "who do I know at…?" |
+| 🟢 | [**Track**](#-track) | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders |
 | ⏰ | [**Reminders**](#reminders-and-check-ins) | To-do and event reminders, a 9 AM briefing and a 9 PM wrap-up |
-| 🔬 | [**Research**](#research) | Background research briefs with sources and APA references |
-| 🧩 | [**Screen Solve**](#screen-solve) | Drag a box around a question: the answer, then the steps |
+| 🔬 | [**Research**](#-research) | Background research briefs with sources and APA references |
+| 🧩 | [**Screen Solve**](#-screen-solve) | Drag a box around a question: the answer, then the steps |
 | ⌨️ | [**Hotkeys**](#hotkeys) | Summarize, explain, define, research, solve and "who is this?" from any app |
 | 📚 | [**Library & memory**](#library-and-memory) | Answers from your own files, remembers facts about you, searches old chats |
 | 🎓 | [**Canvas**](#canvas) | What's due, announcements, grades and syllabus summaries (read-only) |
@@ -97,7 +97,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 
 ## ▌Inbox
 
-(Picture: see [Autopilot in 20 seconds](#autopilot-in-20-seconds).)
+(Picture: see [Autopilot in 20 seconds](#-autopilot-in-20-seconds).)
 
 - Every Autopilot find in one list, newest first, with its buttons: **Add to calendar**, **Add to-do**, a free time to hold, **Copy reply**, or **No**.
 - It shows where each one came from ("Seen in Slack: can you send me the robot arm video?").
