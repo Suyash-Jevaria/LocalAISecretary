@@ -101,14 +101,8 @@ def feed(text, app, title, context, force=False):
     _order[0] += 1
     pkey = f"p{_order[0]}"
     hit = lines[hits[0]] if hits else ""
-    if "schedule" in kinds:
-        _checking(pkey, "Someone wants to meet. Finding times…", hit, "schedule")
-    elif "person" in kinds and "promise" not in kinds:
-        return True                              # no "checking" popup for people: the ask comes if it's real
-    elif "promise" in kinds:
-        _checking(pkey, "Spotted a promise or request. Checking…", hit, "promise")
-    else:
-        _checking(pkey, "Spotted a date. Checking…", hit, "date")
+    # No instant "checking…" popup any more: most rule hits turn out to be nothing, and a popup that appears and
+    # vanishes is a false ping. The card pops up once Qwen4 has confirmed it (Ctrl+Alt+W still shows one at once).
     _q.put((1, _order[0], {"snippet": snippet, "app": app, "title": title, "kinds": sorted(kinds),
                            "ts": config.now().strftime("%Y-%m-%d %H:%M"), "pkey": pkey}))
     return True
@@ -143,8 +137,10 @@ Find ONLY things that matter to the user personally:
 - "task": something the user promised to do ("I'll send it tonight") or was asked to do ("can you send me the notes?")
 - "person": the user just met someone new or got their contact details ("nice meeting you", an intro, a shared number);
   title = the person's name, quote = what was said about them
-Ignore ads, news, web pages about other people, menus, code, the user's own calendar or to-do lists, and anything in the
-past. If nothing matters, return {"items": []}.
+Only count things addressed to or written by the user: their messages, emails, invites, their classes and assignments.
+Ignore ads, news, articles, documentation, READMEs, example or demo text, screenshots shown inside web pages, event
+listings, web pages about other people, menus, code, the user's own calendar or to-do lists, and anything in the past.
+When unsure whether something is really for the user, leave it out. If nothing matters, return {"items": []}.
 Answer compact JSON only. Leave out any field that's empty or unknown:
 {"items": [{"kind": "schedule_request|event|deadline|task|person", "title": "short, e.g. Coffee with Sam", "with": "person",
  "date": "YYYY-MM-DD", "time": "HH:MM", "duration_min": 60, "earliest_date": "YYYY-MM-DD", "latest_date": "YYYY-MM-DD",
@@ -300,7 +296,7 @@ def handle(it, item):
         row = db.add_action("calendar_add", args, f"{tag}Add event: {title}",
                             f"{when}\nSeen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
         db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
-        inbox.announce(fid, _take_pkey(item))
+        _announce(fid, item, sure)
         STATE["found"] += 1
         return
     if it["kind"] in ("task", "deadline"):
@@ -316,8 +312,18 @@ def handle(it, item):
                             (f"Due {args['due']}\n" if args.get("due") else "")
                             + f"Seen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
         db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
-        inbox.announce(fid, _take_pkey(item))
+        _announce(fid, item, sure)
         STATE["found"] += 1
+
+
+def _announce(fid, item, sure):
+    """Sure finds pop up (and go to Telegram). "Not sure" ones wait quietly in the Inbox: no ping."""
+    from . import inbox, notify
+    key = _take_pkey(item)
+    if sure or item.get("force"):
+        inbox.announce(fid, key)
+    elif key:
+        notify.close_popup(key)
 
 
 def _take_pkey(item):

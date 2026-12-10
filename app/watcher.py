@@ -38,6 +38,8 @@ DEFAULTS = {
     "scan_minutes": 5,
     "scan_seconds": 10,
     "ignore_apps": ["claude.exe"],
+    # pages Autopilot never reads: code/docs sites and test pages (their example text caused false pings)
+    "ignore_titles": ["github", "gitlab", "readme", "localhost", "127.0.0.1", "stack overflow"],
     "popup_keep": False,
     "skip_apps": ["1password", "bitwarden", "keepass", "lastpass", "dashlane", "keeper", "enpass", "nordpass",
                   "protonpass", "authy", "authenticator"],
@@ -208,6 +210,9 @@ def ignored(app, title, s=None):
         return f"{app} is on the ignore list"
     if a in ("chrome.exe", "msedge.exe") and (t in OWN_TITLES or t.startswith("secretary")):
         return "that's the Secretary's own window"
+    words = [w.lower() for w in s.get("ignore_titles", DEFAULTS["ignore_titles"]) if w.strip()]
+    if any(w in t for w in words) or re.match(r"^[\w.-]+/[\w.-]+( at [\w./-]+)?( [-·:|] |$)", t):
+        return "code and docs pages are on the ignore list"
     if a in ("pythonw.exe", "python.exe", "secretary ai.exe", "explorer.exe", "searchhost.exe", "shellexperiencehost.exe",
              "startmenuexperiencehost.exe", "lockapp.exe") or not t:
         return "nothing to read there"
