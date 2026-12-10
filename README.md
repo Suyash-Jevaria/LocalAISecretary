@@ -7,6 +7,7 @@
 # Local Secretary
 
 A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
+Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
 > ### ▌Get the current version (v3.1)
@@ -18,6 +19,24 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/today.png" alt="Today page (demo data)" width="100%">
 
 <sub>Screenshot with made-up demo data.</sub>
+
+## ▌🩷 Autopilot: it notices, you tap
+
+Most assistants wait for you to type. Autopilot reads the window you're using (on your PC, no screenshots kept) and catches things before you forget them.
+
+| You see… | Autopilot offers… |
+|---|---|
+| "are you free thursday after 3?" | **Three free times** from your calendar that fit your habits, plus a ready-to-send reply. Tap one and it's booked |
+| "Demo night is Friday at 6" | **Add to calendar?** |
+| "Essay due Monday" | **Add the deadline?** with a reminder |
+| "I'll send it tonight" | **Add to-do?** |
+| "Nice meeting you, I'm Jordan" | **Save to People?** |
+
+- Cards pop up in the corner of your screen, on your phone (Telegram) and in the **Inbox**. **Nothing is added until you tap.**
+- It learns your **habits** (when you study, meet, work out) and only uses the ones you keep.
+- It skips banking, password, private and code pages, and stays quiet when it isn't sure.
+
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/inbox.png" alt="Autopilot finds in the Inbox (demo data)" width="100%">
 
 ## ▌What it does
 
@@ -44,7 +63,6 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 <p>
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/email.png" alt="Email page (demo data)" width="49%">
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/people.png" alt="People page (demo data)" width="49%">
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/inbox.png" alt="Inbox page (demo data)" width="49%">
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/habits.png" alt="Habits page (demo data)" width="49%">
 </p>
 
