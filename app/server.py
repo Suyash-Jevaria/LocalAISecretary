@@ -651,5 +651,9 @@ def serve():
     return srv
 
 
+def request_quit():
+    _quit.set()
+
+
 def wait_for_quit():
     _quit.wait()

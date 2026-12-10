@@ -233,7 +233,7 @@ Connect it in **Settings → Canvas** (read-only).
 ## ▌The app window
 
 - The Secretary runs in **one window** with its own icon. Every hotkey and popup button opens inside it.
-- **✕ hides the window**; the Secretary keeps working in the background (hotkeys, Autopilot, email checks, reminders, Telegram). Click its icon or the desktop shortcut to bring it back.
+- **✕ turns the Secretary off**, Qwen4 included, the same as **Turn off**. Hotkeys, Autopilot, email checks, reminders and Telegram stop until you open it again. Minimize it instead to keep it working in the background.
 - **Turn off** (Settings → Danger zone) stops everything, including Qwen4. Everything the Secretary started closes with it, even if it crashes or you end it in Task Manager.
 - **One taskbar icon:** open the Secretary, right-click its taskbar icon and choose **Pin to taskbar**. (If you pinned an older version, unpin that first.)
 

@@ -247,7 +247,7 @@ def research_doc(rid, v=None, printing=False):
 <body><div class="bar"><span class="logo">RESEARCH</span><span class="sp"></span><a href="/research"><button>All briefs</button></a></div>
 <div class="wait"><div class="k">{'Failed' if failed else 'Researching'}</div><h2 style="margin:6px 0">{E(rec['topic'])}</h2>
 <div class="prog" id="prog"></div>
-<p style="color:var(--mid);font-size:13px">Runs in the background: you can close this window. You'll get a message when it's ready.</p></div>
+<p style="color:var(--mid);font-size:13px">Runs in the background: you can use other pages. You'll get a message when it's ready.</p></div>
 <script>{PROG_JS}const REC = {_js({k: rec.get(k) for k in ('status', 'step', 'progress', 'elapsed')})};
 progSet(document.getElementById("prog"), REC);{'' if failed else _POLL}</script></body></html>"""
     ver = next((x for x in rec["versions"] if str(x["v"]) == str(v)), rec["versions"][-1])

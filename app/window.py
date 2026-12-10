@@ -94,8 +94,8 @@ def print_pdf(url, out_path, timeout=90):
 
 # ================================================================ the app window (one window, one taskbar icon)
 # A real window in the Secretary's own process (Windows' built-in Edge engine, through pywebview), instead of a separate
-# Chrome window. Hotkey results (Explain, Define, Research, Screen Solve) open inside it. Closing it only hides it:
-# hotkeys, Autopilot and Telegram keep running, and the taskbar icon or any hotkey brings it back. Quit closes everything.
+# Chrome window. Hotkey results (Explain, Define, Research, Screen Solve) open inside it. Closing it with X turns
+# the whole Secretary off (Qwen4, Autopilot, hotkeys, Telegram, everything it started), the same as Turn off.
 MAIN = {"win": None, "hwnd": None, "quitting": False}
 APP_ID = "LocalSecretary.App"          # the taskbar groups the window (and a pin of it) under this id
 
@@ -263,10 +263,12 @@ def run_main(url, hidden=False):
     MAIN["win"] = w
 
     def closing():
-        if MAIN["quitting"]:
-            return True
-        threading.Thread(target=w.hide, daemon=True).start()        # X hides it; the app keeps working in the background
-        return False
+        if not MAIN["quitting"]:                                     # X turns the whole Secretary off, Qwen4 too
+            MAIN["quitting"] = True
+            config.log("window: closed with X, turning off")
+            from app import server
+            server.request_quit()
+        return True
 
     def shown():
         h = _own_hwnd()
