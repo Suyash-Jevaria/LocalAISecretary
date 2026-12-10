@@ -30,16 +30,74 @@ def _warm_up():
     if not WARMUP:
         return
     STATE["warming"] = True
+    WARM["running"] = True
     t = time.time()
+    done = False
     try:
+        slot_restore()                          # yesterday's / last run's already-read copy: seconds instead of ~70 s
         WARMUP()
+        done = True
         config.log(f"warm-up done in {time.time() - t:.0f}s")
     except Preempted:
+        # A message came in first. It finishes the reading itself, so the status stays "warming up" until that
+        # reply is done (chat() clears it); it used to say "ready" here while the message still had ~1 min to go.
         config.log(f"warm-up stopped after {time.time() - t:.0f}s: a message came in first")
     except Exception as e:
+        done = True
         config.log("warm-up failed:", type(e).__name__, e)
     finally:
-        STATE["warming"] = False
+        WARM["running"] = False
+        if done:
+            STATE["warming"] = False
+    if done:
+        slot_save()
+
+
+WARM = {"running": False}
+SLOT_FILE = "chat.bin"
+
+
+def _slot(action):
+    req = urllib.request.Request(f"{config.LLAMA_URL}/slots/0?action={action}", method="POST",
+                                 data=json.dumps({"filename": SLOT_FILE}).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def slot_restore():
+    """Load the saved copy of the already-read instructions into the chat slot (if there is one)."""
+    if not os.path.isfile(os.path.join(config.KVCACHE, SLOT_FILE)):
+        return
+    t = time.time()
+    try:
+        r = _slot("restore")
+        config.log(f"warm-up: loaded {r.get('n_restored', '?')} saved tok in {time.time() - t:.1f}s")
+    except Exception as e:
+        config.log("warm-up: saved copy not usable, re-reading:", type(e).__name__)
+        try:
+            os.remove(os.path.join(config.KVCACHE, SLOT_FILE))
+        except OSError:
+            pass
+
+
+def slot_save():
+    """Save the chat slot's already-read instructions for the next start (a few hundred MB, in data\\kvcache)."""
+    if chat_active():
+        return
+    try:
+        t = time.time()
+        r = _slot("save")
+        config.log(f"warm-up: saved {r.get('n_saved', '?')} tok for next start in {time.time() - t:.1f}s")
+    except Exception as e:
+        config.log("warm-up: couldn't save:", type(e).__name__)
+
+
+def forget_saved():
+    """Delete history: the saved copy holds recent chat, so it goes too."""
+    try:
+        os.remove(os.path.join(config.KVCACHE, SLOT_FILE))
+    except OSError:
+        pass
 
 
 PAUSED = {"why": ""}     # set while the Image maker has the graphics cards: Qwen4 stays off until it's turned off
@@ -61,6 +119,7 @@ def start():
                      started=time.time(), vision=vision)
         config.log("starting llama-server", "(image mode)" if vision else "(text mode)")
         logf = open(os.path.join(config.LOGS, "llama-server.log"), "w", encoding="utf-8", errors="replace")
+        os.makedirs(config.KVCACHE, exist_ok=True)
         try:
             STATE["proc"] = subprocess.Popen([config.LLAMA_EXE, *config.llama_args(vision)], cwd=config.LLAMA_DIR,
                                              stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
@@ -274,6 +333,9 @@ def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, tem
     finally:
         with _chat_count_lock:
             _chat_active[0] -= 1
+        if STATE["warming"] and not WARM["running"] and not chat_active():
+            STATE["warming"] = False             # the first message finished the reading the warm-up started
+            threading.Thread(target=slot_save, daemon=True).start()
 
 
 def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, background,

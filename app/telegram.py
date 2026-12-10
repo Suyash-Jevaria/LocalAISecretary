@@ -12,7 +12,8 @@ from . import agent, config, db, vault
 
 HELP = ("I'm your Secretary, running on your PC. Ask about your calendar, email, notes and to-dos, have me text someone, "
         "or look things up.\n\n/new - start a fresh conversation\n/memory - what I remember about you\n"
-        "/images on, /images off - the Image maker (send a photo with a caption to edit it)")
+        "/images on, /images off - the Image maker\n\nPhotos: add a caption to say what to do. \"Add this to my calendar\" "
+        "or a question reads the photo; \"make it night time\" edits it; no caption saves a business card to People.")
 STATE = {"status": "off", "detail": ""}   # off | on | error
 
 
@@ -267,6 +268,44 @@ def _edit_photo(file_id, caption, turn_on=False):
 
 
 PEOPLE_WORDS = re.compile(r"\b(met|meet|card|contact|person|people|save|business|name ?tag|linkedin)\b", re.I)
+# a photo whose caption asks about what's IN it (a flyer, a syllabus, an invite): read it and pass it to chat
+ASK_WORDS = re.compile(r"\b(calendar|event|schedul\w*|remind\w*|deadline|due|to-?dos?|tasks?|appointment|meeting|invite|"
+                       r"rsvp|flyer|poster|syllabus|exam|quiz|class|what|when|where|who|why|how|read|summar\w*|explain|"
+                       r"translate|text|solve|answer|notes?)\b|\?", re.I)
+# a caption that asks to change the picture itself: the Image maker
+EDIT_WORDS = re.compile(r"\b(make|turn|change|edit|remove|replace|add|put|draw|paint|style|colou?r|background|cartoon|"
+                        r"anime|brighter|darker|night|sunset|blur|restore|upscale)\b", re.I)
+
+
+def photo_route(caption):
+    """chat | edit | people, for a photo sent with this caption (no caption = People, e.g. a business card)."""
+    if not caption:
+        return "people"
+    if ASK_WORDS.search(caption):
+        return "chat"
+    if EDIT_WORDS.search(caption):
+        return "edit"
+    if PEOPLE_WORDS.search(caption):
+        return "people"
+    return "chat"
+
+
+def _photo_chat(file_id, caption, sent_at):
+    """Read the text in the photo (Windows OCR, on this PC) and send it to chat with the caption, so "add this to my
+    calendar" makes the usual Approve card. The photo is kept in memory only."""
+    import base64
+    from . import hotkeys
+    send("📷 Reading the photo on your PC…", silent=True)
+    try:
+        text = hotkeys.read_text(base64.b64encode(_download(file_id)).decode("ascii"))
+    except Exception as e:
+        config.log("telegram: photo read failed:", type(e).__name__, e)
+        send(f"Couldn't read that photo: {type(e).__name__}")
+        return
+    if not text:
+        send("I couldn't find any text in that photo. Type the details, or send a clearer photo.")
+        return
+    _chat(f"{caption}\n\n[Photo sent from Telegram. Text read from it:]\n{text[:4000]}", sent_at)
 
 
 def _people_photo(file_id, caption):
@@ -384,11 +423,14 @@ def _handle(upd):
     if doc and (str(doc.get("file_name", "")).lower().endswith(".vcf") or "vcard" in str(doc.get("mime_type", ""))):
         threading.Thread(target=_people_vcf, args=(doc["file_id"],), daemon=True).start()     # iPhone contacts export
         return
-    if photo and (not text or PEOPLE_WORDS.search(text)):  # a business card / name tag: People
-        threading.Thread(target=_people_photo, args=(photo["file_id"], text), daemon=True).start()
-        return
-    if photo:                                             # a photo with a caption: edit it with the Image maker
-        threading.Thread(target=_edit_photo, args=(photo["file_id"], text), daemon=True).start()
+    if photo:
+        route = photo_route(text)
+        if route == "people":                             # a business card / name tag: People
+            threading.Thread(target=_people_photo, args=(photo["file_id"], text), daemon=True).start()
+        elif route == "edit":                             # "make it night time": edit it with the Image maker
+            threading.Thread(target=_edit_photo, args=(photo["file_id"], text), daemon=True).start()
+        else:                                             # "add this to my calendar": read it, then chat
+            threading.Thread(target=_photo_chat, args=(photo["file_id"], text, msg.get("date")), daemon=True).start()
         return
     if text.lower() in ("/images on", "/images off"):
         from . import imagegen

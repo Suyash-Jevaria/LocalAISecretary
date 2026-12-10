@@ -62,7 +62,8 @@ def state():
             "jobs": jobs,
             "todos": db.notes("todo"), "memories": db.notes("profile"), "notes": db.notes("note"),
             "about": db.kv_get("about", ""),
-            "model": {"status": llm.STATE["status"], "detail": llm.STATE["detail"], "warming": llm.STATE["warming"]},
+            "model": {"status": llm.STATE["status"], "detail": llm.STATE["detail"], "warming": llm.STATE["warming"],
+                      "secs": int(time.time() - llm.STATE["started"]) if llm.STATE.get("started") else None},
             "actions": [{"id": a["id"], "summary": a["summary"], "details": a["details"], "kind": a["kind"]}
                         for a in db.waiting_actions()],
             "google": google.status(),
@@ -112,7 +113,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/", "/index.html"):
             return self._file("index.html", "text/html; charset=utf-8")
         if u.path == "/about":
-            return self._file("about.html", "text/html; charset=utf-8")
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "about.html"), encoding="utf-8") as f:
+                doc = pages.app_page(f.read(), "#5fd38d").replace(
+                    "</style>", "html body h1{font:700 22px var(--sans);letter-spacing:0;text-transform:none}"
+                                "html body button{background:var(--acc)!important;color:#0a0c10!important;border:0!important}</style>", 1)
+            return self._send(200, doc.encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/theme.css":                    # shared look for every page (colors per kind of thing)
             from .pages import THEME_CSS
             return self._send(200, THEME_CSS.encode("utf-8"), "text/css; charset=utf-8")
@@ -171,10 +176,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"text": db.kv_get("about", "")})
         qs = urllib.parse.parse_qs(u.query)
         if u.path == "/research":
-            return self._send(200, pages.research_list().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.research_list(), pages.ACC["research"]).encode("utf-8"),
+                              "text/html; charset=utf-8")
         m = re.fullmatch(r"/research/(\d+)", u.path)
         if m:
             page = pages.research_doc(int(m.group(1)), (qs.get("v") or [None])[0], printing=bool(qs.get("print")))
+            if page and not qs.get("print"):
+                page = pages.app_page(page, pages.ACC["research"])
             return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8") if page else self._send(404, {"error": "not found"})
         m = re.fullmatch(r"/research/(\d+)/file", u.path)
         if m:
@@ -196,13 +204,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {k: rec.get(k) for k in ("id", "status", "step", "progress", "elapsed")}) if rec else self._send(404, {})
         if u.path == "/research/new":                  # Ctrl+Alt+R window (or "Research this" in a quick popup)
             job = hotkeys.QUICK.get(int((qs.get("id") or ["0"])[0] or 0)) or {}
-            return self._send(200, pages.research_new(job.get("text") or "").encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.research_new(job.get("text") or ""), pages.ACC["research"]).encode("utf-8"),
+                              "text/html; charset=utf-8")
         if u.path == "/quick":
             qid = int((qs.get("id") or ["0"])[0] or 0)
             job = hotkeys.QUICK.get(qid)
             if not job:
                 return self._send(404, {"error": "not found"})
-            return self._send(200, pages.quick(qid, job["title"], job["text"], job.get("solve"), job.get("mode")).encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.quick(qid, job["title"], job["text"], job.get("solve"), job.get("mode")),
+                                                  pages.ACC["solve" if job.get("solve") else "quick"]).encode("utf-8"),
+                              "text/html; charset=utf-8")
         if u.path == "/autopilot":                     # the Autopilot window (settings, pause, what it saw)
             return self._send(200, pages.autopilot_window().encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/autopilot":
@@ -253,7 +264,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(fp, "rb") as f:
                 return self._send(200, f.read(), "image/png" if fp.lower().endswith(".png") else "image/jpeg")
         if u.path == "/solve":                         # the one Screen Solve window (Ctrl+Alt+A)
-            return self._send(200, pages.solve_window().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.solve_window(), pages.ACC["solve"]).encode("utf-8"),
+                              "text/html; charset=utf-8")
         if u.path == "/api/solve/feed":
             return self._solve_feed()
         m = re.fullmatch(r"/api/quick/(\d+)/shot", u.path)

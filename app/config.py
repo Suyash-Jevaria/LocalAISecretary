@@ -26,6 +26,7 @@ NGRAM = os.path.join(LLAMA_DIR, "ngram", "Qwen4-35B-A3B-ngram-Q8_0.gguf")
 MMPROJ = os.path.join(LLAMA_DIR, "vision", "mmproj-Qwen4-35B-A3B-BF16.gguf")
 LLAMA_URL = "http://127.0.0.1:8081"
 CTX = 65536
+KVCACHE = os.path.join(DATA, "kvcache")      # Qwen4's already-read instructions, saved so a restart skips the ~70 s re-read
 # Fastest setup found on this PC (see ai\NOTES.md): experts in RAM + 6.5 GB GPU expert cache, 3 cache slots so
 # side jobs don't evict the chat's cached instructions.
 LLAMA_ARGS = [
@@ -37,7 +38,7 @@ LLAMA_ARGS = [
     # -t 6 + --poll 100: 2026-12-07 test, writing a steady ~28 tok/s vs 19-27 with 12 threads (one thread per core;
     # threads spin instead of sleeping between tokens). -tb 12 stays for reading prompts.
     "--poll", "100",
-    "--no-reasoning-preserve", "--metrics", "--ple", NGRAM,
+    "--no-reasoning-preserve", "--metrics", "--ple", NGRAM, "--slot-save-path", KVCACHE,
     "-ngl", "99", "-ts", "1,1", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", "6500",
 ]
 # Image mode: the add-on runs on the CPU (--no-mmproj-offload). The GPUs are full, and giving it GPU room crashed

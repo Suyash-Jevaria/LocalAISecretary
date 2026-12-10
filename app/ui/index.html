@@ -6,7 +6,7 @@
  /* Design B: icon sidebar, Today tiles, one color per kind of thing:
     blue = calendar, orange = deadlines, green = to-dos, purple = people, pink = needs you */
  :root { --bg:#0e1116; --panel:#161a21; --panel2:#1c2129; --edge:#262c35; --ink:#e9edf2; --mid:#9aa4b0; --dim:#5d6672;
-         --line:#262c35; --line2:#3a424d; --cal:#4da3ff; --due:#ffb84d; --todo:#5fd38d; --ppl:#b48cff; --ask:#ff6b8b; --mail:#ff8f6b;
+         --line:#262c35; --line2:#3a424d; --cal:#4da3ff; --due:#ffb84d; --todo:#5fd38d; --ppl:#b48cff; --ask:#ff6b8b; --mail:#ff8f6b; --res:#8c9eff; --solve:#f5d547;
          --mono:"Cascadia Code","Cascadia Mono",Consolas,monospace; --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
  * { box-sizing:border-box; }
  html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 var(--sans); }
@@ -35,6 +35,20 @@
  .page { position:absolute; inset:0; display:none; flex-direction:column; }
  .page.on { display:flex; }
  .page iframe { flex:1; border:0; width:100%; background:var(--bg); }
+ /* sidebar logos */
+ .ic i { display:grid; place-items:center; } .ic i svg { width:18px; height:18px; fill:none; stroke:#0a0c10; stroke-width:2.1;
+   stroke-linecap:round; stroke-linejoin:round; }
+ /* Research / Screen Solve: a header like the other pages, then the page in a frame */
+ .page.fr .frh { flex:none; display:flex; align-items:center; gap:14px; padding:22px 30px 14px; border-bottom:1px solid var(--line); }
+ .frh h1 { margin:0; font-size:26px; } .frh span { color:var(--mid); font-size:14px; }
+ .frh .lg { width:40px; height:40px; border-radius:12px; background:var(--c); display:grid; place-items:center; flex:none;
+   box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
+ .frh .lg svg { width:24px; height:24px; fill:none; stroke:#0a0c10; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+ /* Explain / Define answers: a panel over the current page */
+ #qov { position:fixed; inset:0; z-index:60; background:rgba(5,7,10,.55); display:none; align-items:center; justify-content:center; }
+ #qov.on { display:flex; } #qov .qb { width:min(760px, 92vw); height:min(820px, 90vh); background:var(--bg); border:1px solid var(--line2);
+   border-radius:16px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+ #qov .qh { flex:none; display:flex; justify-content:flex-end; padding:6px 8px 0; } #qov iframe { flex:1; border:0; width:100%; background:var(--bg); }
  .ph { font:700 12px var(--mono); letter-spacing:.22em; color:var(--mid); text-transform:uppercase; }
  h1 { font-size:34px; margin:0; font-weight:700; }
 
@@ -42,6 +56,11 @@
  #p-today { padding:30px 40px 24px; gap:22px; overflow-y:auto; }
  .ttop { display:flex; align-items:baseline; gap:16px; }
  .ttop span { color:var(--mid); font-size:18px; } .ttop .ap { margin-left:auto; font-size:15px; font-weight:700; }
+ .ttop .mchip { font-size:13px; font-weight:700; padding:4px 12px; border-radius:999px; border:1px solid var(--c,#555);
+   color:var(--c,#999); background:color-mix(in srgb, var(--c,#555) 12%, transparent); white-space:nowrap; }
+ .ttop .mchip.busy { animation:mpulse 1.6s ease-in-out infinite; } @keyframes mpulse { 50% { opacity:.55; } }
+ .mbar { height:3px; margin:8px 0 0; border-radius:2px; background:#1c2128; overflow:hidden; display:none; }
+ .mbar.on { display:block; } .mbar div { height:100%; width:0; background:var(--due); transition:width 1s linear; }
  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; flex:none; }
  .tile { border-radius:16px; padding:18px 20px; min-height:136px; display:flex; flex-direction:column; justify-content:space-between;
          background:linear-gradient(150deg,var(--c) -130%,var(--panel) 70%); border:1px solid var(--edge); border-top:5px solid var(--c);
@@ -262,6 +281,8 @@
  <div class="ic" data-p="email" style="--c:var(--mail)"><i></i>Email<span class="n" id="emn" style="background:var(--due)"></span></div>
  <div class="ic" data-p="people" style="--c:var(--ppl)"><i></i>People<span class="n" id="ppn" style="background:var(--ppl)"></span></div>
  <div class="ic" data-p="track" style="--c:#7ee2a8"><i></i>Track</div>
+ <div class="ic" data-p="research" style="--c:var(--res)" title="Research briefs (Ctrl+Alt+R)"><i></i>Research</div>
+ <div class="ic" data-p="solve" style="--c:var(--solve)" title="Screen Solve (Ctrl+Alt+A)"><i></i>Solve</div>
  <div class="ic" data-p="habits" style="--c:var(--todo)"><i></i>Habits</div>
  <div class="ic" data-p="images" id="imaker" style="--c:#4dd8e6"><i></i><span class="lb">Images</span></div>
  <div class="ic" data-p="settings" style="--c:#7d8794"><i></i>Settings</div>
@@ -272,7 +293,8 @@
 <div id="pages">
  <!-- TODAY -->
  <section class="page on" id="p-today">
-  <div class="ttop"><h1 id="tday">Today</h1><span id="tdate"></span><span class="ap" id="tap"></span></div>
+  <div class="ttop"><h1 id="tday">Today</h1><span id="tdate"></span><span class="ap" id="tap"></span><span class="mchip" id="tmodel"></span></div>
+  <div class="mbar" id="tmbar"><div></div></div>
   <div class="tiles">
    <div class="tile" data-f="needs" style="--c:var(--ask)"><div class="k">NEEDS YOU</div><div class="v" id="tv-needs">–</div><div class="d" id="td-needs"></div></div>
    <div class="tile" data-f="cal" style="--c:var(--cal)"><div class="k">CALENDAR</div><div class="v" id="tv-cal">–</div><div class="d" id="td-cal"></div></div>
@@ -378,6 +400,15 @@
  <section class="page" id="p-habits"><iframe data-src="/habits" title="Habits"></iframe></section>
  <section class="page" id="p-images"><iframe data-src="/images" title="Image maker"></iframe></section>
 
+ <!-- RESEARCH + SCREEN SOLVE (Ctrl+Alt+R / Ctrl+Alt+A open these) -->
+ <section class="page fr" id="p-research"><div class="frh" style="--c:var(--res)"><i class="lg"></i><h1>Research</h1>
+  <span>Deep briefs on anything. Highlight text and press Ctrl+Alt+R, or start one here.</span><span style="flex:1"></span>
+  <button onclick="frameTo('research','/research/new')">+ New brief</button><button onclick="frameTo('research','/research')">All briefs</button></div>
+  <iframe data-src="/research" title="Research"></iframe></section>
+ <section class="page fr" id="p-solve"><div class="frh" style="--c:var(--solve)"><i class="lg"></i><h1>Screen Solve</h1>
+  <span>Press Ctrl+Alt+A and drag a box around a question: the answer and the steps show up here.</span></div>
+  <iframe data-src="/solve" title="Screen Solve"></iframe></section>
+
  <!-- SETTINGS -->
  <section class="page" id="p-settings"><div class="sset">
   <h1>Settings</h1>
@@ -398,6 +429,8 @@
  </div></section>
 </div>
 
+<div id="qov" onclick="if (event.target === this) quickClose()"><div class="qb"><div class="qh">
+ <button onclick="quickClose()" title="Close (Esc)">✕ Close</button></div><iframe id="qfr" title="Answer"></iframe></div></div>
 <div id="keys"><div class="box">
  <h2>Hotkeys <span>work in any app · press ? here to open this</span></h2>
  <div id="klist"></div>
@@ -419,10 +452,44 @@
 <script>
 const $ = id => document.getElementById(id);
 // ---------------- pages (everything opens inside this one window)
-const PAGES = ["today", "chat", "inbox", "email", "people", "track", "habits", "images", "settings"];
+const PAGES = ["today", "chat", "inbox", "email", "people", "track", "research", "solve", "habits", "images", "settings"];
+// Sidebar logos (24x24 line drawings, drawn dark on each section's color)
+const ICONS = {
+  today: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 15h3"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 10h8"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 3h5l1.5-3h5"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.6c1.9.8 3 2.4 3.4 5.4"/>',
+  track: '<path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/>',
+  research: '<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><circle cx="11" cy="14" r="2.8"/><path d="M13 16.2l2.6 2.6"/>',
+  solve: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M12 7.5l1.3 3.2 3.2 1.3-3.2 1.3L12 16.5l-1.3-3.2L7.5 12l3.2-1.3z"/>',
+  habits: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M8.5 12l3 3 8-8"/>',
+  images: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-10 9"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>'};
+const svgIcon = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[k] || "") + "</svg>";
+document.querySelectorAll("#side .ic").forEach(x => x.querySelector("i").innerHTML = svgIcon(x.dataset.p || "keys"));
+document.querySelectorAll(".frh .lg").forEach(x => x.innerHTML = svgIcon(x.closest(".page").id.slice(2)));
+function frameTo(p, src) {          // load a URL in a page's frame (Research: a brief, the new-brief form...)
+  const f = $("p-" + p).querySelector("iframe");
+  if (src && f.getAttribute("src") !== src) f.src = src; else if (!f.src) f.src = f.dataset.src;
+}
+function quickOpen(src) {           // Explain / Define / About: a panel over the current page
+  $("qfr").src = src; $("qov").classList.add("on");
+}
+function quickClose() { $("qov").classList.remove("on"); setTimeout(() => { if (!$("qov").classList.contains("on")) $("qfr").src = "about:blank"; }, 250); }
+window.appOpen = (p, src, t) => {   // called by the app when a hotkey or a popup button opens something
+  if (t) goReq = t;
+  if (p === "quick") return quickOpen(src);
+  if ($("qov").classList.contains("on")) quickClose();
+  go(p);
+  if (src) frameTo(p, src);
+};
+addEventListener("keydown", e => { if (e.key === "Escape" && $("qov").classList.contains("on")) quickClose(); });
 let page = "today";
 function go(p) {
-  p = ({"/autopilot": "settings", "/habits": "habits", "/images": "images", "/inbox": "inbox", "/email": "email"})[p] || p;
+  p = ({"/autopilot": "settings", "/habits": "habits", "/images": "images", "/inbox": "inbox", "/email": "email",
+        "/research": "research", "/solve": "solve"})[p] || p;
   if (!PAGES.includes(p)) return;
   page = p;
   document.querySelectorAll(".ic").forEach(x => x.classList.toggle("on", x.dataset.p === p));
@@ -437,7 +504,11 @@ function go(p) {
   if (p === "track") { trSig = ""; trackTick(true); }
 }
 document.querySelectorAll(".ic").forEach(x => x.onclick = () => go(x.dataset.p));
-addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.go) go(e.data.go); });
+addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.close) { if ($("qov").classList.contains("on")) quickClose(); return; }      // Close / Esc in an answer panel
+  if (e.data.go) { if ($("qov").classList.contains("on")) quickClose(); appOpen(e.data.go, e.data.src || null); }
+});
 const openPage = p => ["/autopilot", "/habits", "/images", "/inbox"].includes(p) ? go(p)
   : fetch("/api/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({page: p})});
 
@@ -510,10 +581,23 @@ function renderSide(st) {
   sec("Memory", st.memories, [["✕", "delete"]]);
   sec("Notes", st.notes, [["✕", "delete"]]);
 }
+function modelChip(m) {             // Today: is Qwen4 ready? (loading takes about a minute, warming a few seconds)
+  const c = $("tmodel"), bar = $("tmbar"), t = m.secs || 0, mmss = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+  const [txt, col, busy] =
+      m.status === "ready" && !m.warming ? ["● Qwen4 ready", "var(--todo)", false]
+    : m.status === "ready" ? ["◐ Qwen4 warming up · first reply is slower", "var(--due)", true]
+    : m.status === "loading" ? ["◌ Loading Qwen4 · " + mmss, "var(--due)", true]
+    : m.status === "paused" ? ["Ⅱ Qwen4 paused (Image maker on)", "var(--cal)", false]
+    : m.status === "error" ? ["✕ Qwen4 error: " + (m.detail || "see logs"), "var(--ask)", false]
+    : ["○ Qwen4 off", "#888", false];
+  c.textContent = txt; c.style.setProperty("--c", col); c.classList.toggle("busy", busy); c.title = m.detail || "";
+  bar.classList.toggle("on", m.status === "loading" || (m.status === "ready" && m.warming));
+  bar.firstChild.style.width = (m.status === "loading" ? Math.min(95, t / 70 * 100) : 97) + "%";
+}
 function renderTop(st) {
   const s = $("status"), m = st.model;
   s.className = m.status === "ready" ? "ready" : "";
-  s.textContent = m.status === "ready" ? (m.warming ? "QWEN4 · WARMING UP" : "QWEN4 · READY")
+  s.textContent = m.status === "ready" ? (m.warming ? "QWEN4 · WARMING UP · FIRST REPLY IS SLOWER" : "QWEN4 · READY")
                : m.status === "loading" ? "QWEN4 · LOADING" : m.status === "paused" ? "QWEN4 · PAUSED (IMAGE MAKER ON)" : m.status === "error" ? "ERROR · " + m.detail : "OFFLINE";
   const sel = $("think");
   if (!sel.options.length) for (const l of st.reasoning.levels) {
@@ -599,8 +683,9 @@ function renderAutopilot(st) {
   b.textContent = !a.on ? "○ Autopilot off" : paused ? "Ⅱ Paused" : "● Watching";
   $("sidest").append(b, ready ? "Qwen4 ready" : m.status === "paused" ? "Qwen4 paused" : "Qwen4 " + (m.warming ? "warming" : m.status));
   $("tap").textContent = b.textContent; $("tap").style.color = getComputedStyle(b).color;
+  modelChip(m);
   const g = st.go_req;
-  if (g && g.t) { if (goReq !== null && g.t !== goReq) go(g.page); goReq = g.t; } else if (goReq === null) goReq = 0;
+  if (g && g.t) { if (goReq !== null && g.t !== goReq) appOpen(g.page, g.src, g.t); goReq = g.t; } else if (goReq === null) goReq = 0;
 }
 function ibBtn(text, fn, cls) { const x = document.createElement("button"); x.textContent = text; if (cls) x.className = cls;
   x.onclick = async () => { x.disabled = true; try { await fn(); } finally { x.disabled = false; ibSig = ""; ibTick(); todayTick(); refresh(); } };

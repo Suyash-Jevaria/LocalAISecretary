@@ -52,6 +52,13 @@ def focus(hwnd):
 
 
 def open_app(url, size=None):
+    """Show a page. With the app window (below) everything opens inside it; without it, a Chrome window as before."""
+    if MAIN["win"] is not None:
+        return show_in_app(url)
+    return _open_chrome(url, size)
+
+
+def _open_chrome(url, size=None):
     """An app-style window, or the one already open for that page. Qwen4 fills the graphics cards, so Chrome's GPU
     drawing is off (it flashed black)."""
     from urllib.parse import urlsplit
@@ -83,3 +90,203 @@ def print_pdf(url, out_path, timeout=90):
                        creationflags=NO_WINDOW)
     if not os.path.exists(out_path):
         raise RuntimeError("Chrome made no PDF")
+
+
+# ================================================================ the app window (one window, one taskbar icon)
+# A real window in the Secretary's own process (Windows' built-in Edge engine, through pywebview), instead of a separate
+# Chrome window. Hotkey results (Explain, Define, Research, Screen Solve) open inside it. Closing it only hides it:
+# hotkeys, Autopilot and Telegram keep running, and the taskbar icon or any hotkey brings it back. Quit closes everything.
+MAIN = {"win": None, "hwnd": None, "quitting": False}
+APP_ID = "LocalSecretary.App"          # the taskbar groups the window (and a pin of it) under this id
+
+
+def webview_ok():
+    try:
+        import webview  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def route(url):
+    """(page, src) inside the app for any Secretary URL. src: a URL to load in that page's frame (None = as it is)."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    path, full = u.path.rstrip("/") or "/", u.path + (("?" + u.query) if u.query else "")
+    if path == "/":
+        return (u.fragment or "today"), None
+    if path == "/solve":
+        return "solve", None
+    if path.startswith("/research"):
+        return "research", full
+    inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits", "/images": "images",
+              "/inbox": "inbox", "/people": "people", "/email": "email", "/track": "track", "/today": "today", "/chat": "chat"}
+    if path in inside:
+        return inside[path], None
+    return "quick", full                 # Explain / Define answers, About me...: a panel over the current page
+
+
+def show_in_app(url):
+    import json
+    import time
+    from . import inbox
+    page, src = route(url)
+    t = time.time()
+    inbox.OPEN_REQ.update(t=t, page=page, src=src)
+    show()
+    # Tell the page at once. run_js doesn't wait for pywebview's page bridge (evaluate_js did, and hung forever); it
+    # runs on its own thread so nothing here can block. If it fails, the page's own 1-second check picks up OPEN_REQ.
+    import threading
+    js = f"window.appOpen && appOpen({json.dumps(page)}, {json.dumps(src)}, {t})"
+
+    def run():
+        try:
+            MAIN["win"].run_js(js)
+        except Exception as e:
+            config.log("window: open in app failed:", type(e).__name__)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def show():
+    w = MAIN["win"]
+    if w is None:
+        return
+    import threading
+
+    def unhide():
+        try:
+            w.show()
+        except Exception:
+            pass
+    t = threading.Thread(target=unhide, daemon=True)
+    t.start()
+    t.join(3)                       # never let a stuck window call hold up the caller
+    h = MAIN["hwnd"] or _own_hwnd()
+    if h:
+        focus(h)
+
+
+def _own_hwnd():
+    """The app window's handle (a visible top-level window of this process titled Secretary)."""
+    import ctypes
+    import ctypes.wintypes as wt
+    user32, me, found = ctypes.windll.user32, os.getpid(), []
+    proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def cb(h, _):
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == me:
+            n = user32.GetWindowTextLengthW(h)
+            b = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(h, b, n + 1)
+            if b.value == "Secretary":
+                found.append(h)
+                return False
+        return True
+    user32.EnumWindows(proc(cb), 0)
+    if found:
+        MAIN["hwnd"] = found[0]
+    return MAIN["hwnd"]
+
+
+def _taskbar_identity(hwnd):
+    """Give the window the Secretary icon and a taskbar id, and say how to start it again, so "Pin to taskbar" on it
+    makes one pinned icon that opens the Secretary (instead of a generic Python one)."""
+    import ctypes
+    import ctypes.wintypes as wt
+    import sys
+    import uuid
+    ico = os.path.join(config.ROOT, "secretary.ico")
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = wt.HANDLE
+    user32.LoadImageW.argtypes = [wt.HINSTANCE, wt.LPCWSTR, wt.UINT, ctypes.c_int, ctypes.c_int, wt.UINT]
+    user32.SendMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+    if os.path.isfile(ico):
+        for kind, px in ((1, 32), (0, 16)):                         # ICON_BIG, ICON_SMALL
+            h = user32.LoadImageW(None, ico, 1, px * 2 if kind else px, px * 2 if kind else px, 0x10)   # LR_LOADFROMFILE
+            if h:
+                user32.SendMessageW(hwnd, 0x80, kind, h)            # WM_SETICON
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("b", ctypes.c_ubyte * 16)]
+
+    class PKEY(ctypes.Structure):
+        _fields_ = [("fmtid", GUID), ("pid", wt.DWORD)]
+
+    class PROPVARIANT(ctypes.Structure):
+        _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort), ("r3", ctypes.c_ushort),
+                    ("p", ctypes.c_void_p), ("p2", ctypes.c_void_p)]
+
+    def guid(s):
+        g = GUID()
+        ctypes.memmove(g.b, uuid.UUID(s).bytes_le, 16)
+        return g
+    ctypes.windll.ole32.CoInitialize(None)
+    store = ctypes.c_void_p()
+    shell32 = ctypes.windll.shell32
+    shell32.SHGetPropertyStoreForWindow.argtypes = [wt.HWND, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)]
+    iid = guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")              # IPropertyStore
+    if shell32.SHGetPropertyStoreForWindow(hwnd, ctypes.byref(iid), ctypes.byref(store)) or not store.value:
+        config.log("window: no taskbar property store")
+        return
+    vtbl = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    set_value = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PKEY), ctypes.POINTER(PROPVARIANT))(vtbl[6])
+    commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(vtbl[7])
+    release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])
+    fmt = guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3")               # PKEY_AppUserModel_*
+    exe = sys.executable if sys.executable.lower().endswith("pythonw.exe") else \
+        os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    keep = []
+    for pid, text in ((5, APP_ID),                                                    # ID
+                      (4, "Secretary"),                                               # RelaunchDisplayNameResource
+                      (3, ico + ",0"),                                                # RelaunchIconResource
+                      (2, f'"{exe}" "{os.path.join(config.ROOT, "Secretary.pyw")}"')):   # RelaunchCommand
+        buf = ctypes.create_unicode_buffer(text)
+        keep.append(buf)
+        pv = PROPVARIANT(vt=31, p=ctypes.cast(buf, ctypes.c_void_p))                 # VT_LPWSTR
+        hr = set_value(store, ctypes.byref(PKEY(fmt, pid)), ctypes.byref(pv))
+        if hr:
+            config.log(f"window: taskbar property {pid} failed {hr & 0xFFFFFFFF:#x}")
+    commit(store)
+    release(store)
+
+
+def run_main(url, hidden=False):
+    """Runs the app window on this (the main) thread until Quit. Returns when the window is gone."""
+    import threading
+    import webview
+    # Qwen4 fills both graphics cards: draw the window on the CPU (GPU drawing flashed black in Chrome before).
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu --disable-gpu-compositing")
+    w = webview.create_window("Secretary", url, width=1320, height=880, min_size=(900, 600), hidden=hidden,
+                              background_color="#0e1116", text_select=True)
+    MAIN["win"] = w
+
+    def closing():
+        if MAIN["quitting"]:
+            return True
+        threading.Thread(target=w.hide, daemon=True).start()        # X hides it; the app keeps working in the background
+        return False
+
+    def shown():
+        h = _own_hwnd()
+        if h:
+            try:
+                _taskbar_identity(h)
+            except Exception as e:
+                config.log("window: taskbar identity failed:", type(e).__name__, e)
+    w.events.closing += closing
+    w.events.shown += shown
+    webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(config.DATA, "webview"))
+    MAIN["win"] = None
+
+
+def close_main():
+    """Quit: close the window for real (run_main returns)."""
+    MAIN["quitting"] = True
+    w = MAIN["win"]
+    if w is not None:
+        try:
+            w.destroy()
+        except Exception:
+            pass

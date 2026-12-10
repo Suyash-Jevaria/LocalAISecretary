@@ -33,6 +33,48 @@ html body .bar{background:var(--bg)}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#2a313a;border-radius:5px}
 """
 
+# The main app's look for the pages that open inside it (Research, Screen Solve, Explain / Define answers):
+# rounded cards, colored pills, the app's fonts. --acc is each page's color (the same as its sidebar logo).
+APP_CSS = THEME_CSS + """
+:root{--sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+html body{font:15px/1.6 var(--sans)}html body textarea{font:14px/1.55 var(--sans)}
+html body .k{font:600 12px var(--sans);letter-spacing:.03em;text-transform:none;color:var(--mid)}
+html body .bar{border-bottom:1px solid var(--line);padding:14px 22px}
+html body .logo{font:700 15px var(--sans);letter-spacing:0;color:var(--acc);display:flex;align-items:center;gap:8px}
+html body .logo::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--acc)}
+.embed .bar .logo,.embed button[onclick="window.close()"],.embed .bar a[href="/"],.embed .bar:has(a[href="/"]):not(:has(select)){display:none}
+html body textarea,html body input{border-radius:10px;padding:10px 12px;font:14px var(--sans)}
+html body textarea:focus,html body input:focus{border-color:var(--acc);outline:none}
+html body .go{background:var(--acc)!important;color:#0a0c10!important;border-color:var(--acc)!important;font-weight:700}
+html body .modes label{font:600 13px var(--sans);letter-spacing:0;border:1px solid var(--line2);border-radius:999px;padding:6px 14px;
+ color:var(--mid);background:var(--panel)}
+html body .modes label:has(input:checked){border-color:var(--acc);color:var(--ink);background:color-mix(in srgb,var(--acc) 18%,var(--panel))}
+html body .sel{border-left:3px solid var(--acc);color:var(--mid);background:var(--panel);border-radius:0 10px 10px 0;padding:8px 12px}
+html body main table{border-collapse:separate;border-spacing:0 8px}
+html body main td{background:var(--panel);border:0;padding:12px 14px}
+html body main td:first-child{border-radius:10px 0 0 10px}html body main td:last-child{border-radius:0 10px 10px 0}
+html body main td a{color:var(--ink);text-decoration:none;font-weight:600}html body main td a:hover{color:var(--acc)}
+html body .prog .pt,html body #lb .pt{border:0;border-radius:999px;background:#1c2128;padding:0;height:8px}
+html body .prog .pf,html body #lb .pf{background:var(--acc);border-radius:999px}
+html body .prog .pct{font:700 20px var(--sans)}html body .prog .ph,html body .prog .ps{font:12px var(--sans);letter-spacing:0}
+html body .q{color:var(--acc)}html body .foot{border-top:1px solid var(--line)}
+html body .mode button.sel{background:var(--acc);border-color:var(--acc);color:#0a0c10}
+html body .tag{color:var(--acc);font:700 11px var(--sans);letter-spacing:.08em}html body .tag.ocr{color:var(--mid)}
+"""
+
+# Inside the app window these pages are frames: Close / Esc go to the app, "Research this" opens the Research page.
+EMBED_JS = """<script>if (window.top !== window) { document.documentElement.classList.add("embed");
+  window.close = () => parent.postMessage({close: 1}, location.origin);
+  window.appGo = (p, src) => parent.postMessage({go: p, src: src}, location.origin); }</script>"""
+
+
+def app_page(doc, acc):
+    """Give a server-made page the app's look in its color, and make it work inside the app window."""
+    return doc.replace("</style>", APP_CSS + ":root{--acc:" + acc + "}</style>", 1).replace("</head>", EMBED_JS + "</head>", 1)
+
+
+ACC = {"research": "#8c9eff", "solve": "#f5d547", "quick": "#4da3ff"}
+
 BASE_CSS += """
 .prog{margin:14px 0 4px}.prog .ph{display:flex;justify-content:space-between;align-items:baseline;font:11px var(--mono);
  letter-spacing:.14em;color:var(--mid)}.prog .pct{font:600 22px var(--mono);letter-spacing:.04em;color:var(--ink)}
@@ -358,7 +400,8 @@ ask.addEventListener("keydown", async e => {{
 }});
 document.getElementById("copy").onclick = async () => {{ if (last) {{ await navigator.clipboard.writeText(last.textContent);
   m.textContent = "copied"; }} }};
-const res = document.getElementById("res"); if (res) res.onclick = () => {{ location = "/research/new?id={qid}"; }};
+const res = document.getElementById("res"); if (res) res.onclick = () => {{
+  if (window.appGo) appGo("research", "/research/new?id={qid}"); else location = "/research/new?id={qid}"; }};
 async function resolve(mode, label) {{
   const text = document.getElementById("rt").value;
   const q = document.createElement("div"); q.className = "q"; q.textContent = label; log.append(q);

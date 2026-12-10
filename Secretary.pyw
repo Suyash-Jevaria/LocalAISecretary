@@ -23,10 +23,22 @@ def open_window():
     window.open_app(config.APP_URL)
 
 
+def show_running():
+    """Started again (the taskbar icon, the desktop shortcut) while it's running: bring the running app's window back."""
+    try:
+        req = urllib.request.Request(config.APP_URL + "/api/open", data=b'{"page": "/today"}', method="POST",
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception:
+        open_window()
+
+
 def main():
     if already_running():
-        open_window()
+        show_running()
         return
+    from app import jobs
+    jobs.setup()                                                      # everything it starts closes with it, even on a crash
     from app import agent, hotkeys, llm, research, schedule, server, telegram
     srv = server.serve()
     config.log("app started")
@@ -56,9 +68,23 @@ def main():
     threading.Thread(target=mail.worker, daemon=True).start()         # Email: sort, urgent pings, drafts (never sends)
     from app import habits
     threading.Thread(target=habits.worker, daemon=True).start()       # learns scheduling habits (while Autopilot is on)
-    if "--no-window" not in sys.argv:
-        open_window()
-    server.wait_for_quit()
+    from app import window
+    if window.webview_ok():                                           # one real app window (one taskbar icon)
+        def quit_watch():
+            server.wait_for_quit()
+            window.close_main()
+        threading.Thread(target=quit_watch, daemon=True).start()
+        try:
+            window.run_main(config.APP_URL, hidden="--no-window" in sys.argv)   # runs until Quit
+        except Exception as e:
+            config.log("window: app window failed, using Chrome:", type(e).__name__, e)
+            window.MAIN["win"] = None
+            open_window()
+        server.wait_for_quit()
+    else:
+        if "--no-window" not in sys.argv:
+            open_window()
+        server.wait_for_quit()
     config.log("turning off")
     srv.shutdown()
     llm.stop()
@@ -67,7 +93,13 @@ def main():
     from app import capture
     notify.stop_popups()
     capture.stop()                                                    # Autopilot's text reader
-    os._exit(0)
+    try:
+        from app import firefox
+        firefox.stop()                                                # the hidden browser used for web research
+    except Exception:
+        pass
+    config.log("turned off")
+    os._exit(0)                                                       # the job closes anything still running (jobs.py)
 
 
 if __name__ == "__main__":

@@ -54,6 +54,8 @@ def chat_history():
     db.new_session()
     hotkeys.QUICK.clear()                                  # popup answers kept in memory
     hotkeys.THREAD.update(last=None, feed=[])
+    from . import llm
+    llm.forget_saved()                                     # Qwen4's saved warm-up copy holds recent chat too
     _compact()
     config.log(f"chat history deleted ({len(rows)} messages, sent to the Recycle Bin)")
     return {"count": len(rows), "file": name}
