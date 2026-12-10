@@ -1,39 +1,58 @@
+<p align="center"><img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
+
+<p align="center">
+  🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🩷 <b>Needs you</b>
+</p>
+
 # Local Secretary
 
-A private AI secretary for Windows. The AI runs on your own PC, so your chats, notes and files are never sent to an AI company.
+A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
+**It never changes your calendar or sends anything without your Approve click.**
 
-**Get the current version (v2.1)** from the [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases/latest). Its code is on the [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2).
-This `main` branch holds the old version (Docker, n8n and Ollama). It is no longer updated.
+> ### ▌Get the current version (v3)
+> The code, setup steps and full guide are on the **[`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2)**.
+> The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has packaged older versions.
+> This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
 
-## What it does
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/today.png" alt="Today page (demo data)" width="100%">
 
-- **Chat**: a desktop window and a Telegram bot, sharing one conversation. It remembers what you tell it.
-- **Calendar and Gmail**: it reads them freely. Any change, including sending an email, waits for your **Approve** click.
-- **Canvas**: due dates, grades and announcements. Read-only.
-- **Reminders**: sent to Telegram. Check-ins at 9 AM and 9 PM. Quiet from 11 PM to 8 AM.
-- **Screen Solve** (**Ctrl+Alt+A**): drag a box around a question and get the answer first, then the steps. It can read just the text (fast) or look at the picture with the image model (graphs, diagrams, math).
-- **Research** (**Ctrl+Alt+R** on highlighted text): a brief with sources and APA references, saved as Markdown and PDF.
-- **Quick hotkeys** on highlighted text: **Ctrl+Alt+S** summarize, **E** explain, **D** define.
-- **Texts**: sent through Windows Phone Link, only after you say YES.
-- **Your sources**: answers from your briefs and your library folder.
+<sub>Screenshot with made-up demo data.</sub>
 
-## Needs
+## ▌What it does
+
+| | |
+|---|---|
+| **Today** | Everything that needs you on one color-coded page: approvals, what's next, deadlines, to-dos. |
+| **Chat** | In the app and on Telegram, one conversation. Reads your Calendar, Gmail and Canvas, searches the web, writes research briefs. |
+| 🩷 **Autopilot** | Spots plans, deadlines, promises and new people in the window you're using, and suggests free times. Asks before doing anything. |
+| 🟠 **Email** | Sorts Gmail, pings you about urgent mail, saves reply drafts in your style (you send them), suggests inbox clean-ups. |
+| 🟣 **People** | Remembers people you meet: follow-ups, birthdays, who's coming to your events, "who do I know at…?". |
+| 🟢 **Track** | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders. |
+| 🔵 **Screen Solve** | **Ctrl+Alt+A**: drag a box around a question and get the answer first, then the steps. |
+| **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
+
+<p>
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/email.png" alt="Email page (demo data)" width="49%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/people.png" alt="People page (demo data)" width="49%">
+</p>
+
+## ▌Needs
 
 - Windows 10/11, Python 3.12+, Google Chrome.
 - An NVIDIA GPU. Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
 
-To set it up, see the README in the [latest release](https://github.com/Suyash-Jevaria/LocalAISecretary/releases/latest).
+Setup steps are in the [README on the `v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2#install).
 
-## Safety
+## ▌Safety
 
-- Calendar changes, emails and texts happen only after you press Approve. This is enforced in the code and tested.
-- Canvas is read-only.
-- Keys are stored encrypted, and only your Windows account can open them.
+- 🔒 Every change to Calendar or Gmail is blocked in the code unless you just pressed **Approve**. Email can only create drafts on its own, never send.
+- Canvas is read-only. Keys are stored encrypted, and only your Windows account can open them.
+- Everything (chats, email summaries, people) stays in a database on your PC.
 
-## License
+## ▌License
 
 [GPL-3.0](LICENSE). You can use, change and share this project. If you share a changed version, it must also be GPL-3.0, with its source code available.
 
-## Credits
+## ▌Credits
 
 Built with help from Claude (Anthropic). Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
