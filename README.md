@@ -55,4 +55,4 @@ Setup steps are in the [README on the `v2` branch](https://github.com/Suyash-Jev
 
 ## ▌Credits
 
-Built with help from Claude (Anthropic). Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
+. Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
