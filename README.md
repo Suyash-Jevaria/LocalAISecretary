@@ -5,12 +5,30 @@
 </p>
 
 A private AI secretary for Windows. The AI (Qwen4) runs on your own PC, and your chats, email, notes and people stay there too.
-It watches your screen for plans, deadlines and promises, finds free times, keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
+Its headline feature is **🩷 Autopilot**: it reads what's on your screen as you work and notices the plans, deadlines and promises hidden in your chats and pages, then offers to handle them with one click.
+It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.1** · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-31) · [Install](#install) · [Safety](#safety)
+**Version 3.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-31) · [Install](#install) · [Safety](#safety)
 
 > Screenshots use made-up demo data.
+
+---
+
+## ▌🩷 Autopilot in 20 seconds
+
+You're chatting on Discord and a friend writes **"are you free thursday after 3 to go over the lab report?"**
+
+1. Autopilot reads the message (on your PC, no screenshots kept).
+2. It checks your calendar and your habits and finds **three free times**.
+3. A card pops up in the corner of your screen and on your phone (Telegram): **Thu 3:30 PM · Thu 5:00 PM · Fri 4:00 PM**, plus a ready-to-send reply.
+4. You tap a time. It's on your calendar. **Copy reply** pastes your answer.
+
+It does the same for events ("demo night Friday at 6"), deadlines ("essay due Monday"), promises ("I'll send it tonight") and new people ("nice meeting you, I'm Jordan"). **Nothing is added until you tap.**
+
+<img src="docs/img/inbox.png" alt="Autopilot finds in the Inbox" width="100%">
+
+[How Autopilot works →](#autopilot)
 
 ---
 
@@ -18,11 +36,11 @@ It watches your screen for plans, deadlines and promises, finds free times, keep
 
 | | Feature | In short |
 |---|---|---|
-| 📅 | [**Today**](#today) | One page with everything that needs you, what's next, deadlines and to-dos |
-| 💬 | [**Chat**](#chat) | Ask anything, in the app or on Telegram. Reads Calendar, Gmail, Canvas, the web and your files |
-| 🩷 | [**Autopilot**](#autopilot) | Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
+| 🩷 | [**Autopilot**](#autopilot) ⭐ | The headline feature. Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
 | 📥 | [**Inbox**](#inbox) | Every Autopilot find, with **Add to calendar**, **Add to-do** or three free times to pick from |
 | ✅ | [**Habits**](#habits) | Learns how you like to schedule things, and only uses the habits you keep |
+| 📅 | [**Today**](#today) | One page with everything that needs you, what's next, deadlines and to-dos |
+| 💬 | [**Chat**](#chat) | Ask anything, in the app or on Telegram. Reads Calendar, Gmail, Canvas, the web and your files |
 | 🟠 | [**Email**](#email) | Sorts Gmail, pings you about urgent mail, drafts replies in your style, tidies promos |
 | 🟣 | [**People**](#people) | Remembers people you meet: follow-ups, birthdays, event briefs, "who do I know at…?" |
 | 🟢 | [**Track**](#track) | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders |
@@ -38,6 +56,8 @@ It watches your screen for plans, deadlines and promises, finds free times, keep
 
 ## ▌What's new in 3.1
 
+- **🩷 Autopilot pings you less, and only when it matters.** It skips code and docs pages (GitHub, READMEs, Stack Overflow), checks your calendar so it doesn't suggest what's already there, and finds it isn't sure about wait quietly in the Inbox instead of popping up.
+- **Autopilot cards open in the app.** Popup buttons now open inside the Secretary's own window instead of a separate browser window.
 - **One app, one window.** The Secretary has its own window and icon (no more separate Chrome windows), and one taskbar icon.
 - **🔬 Research** and **🧩 Screen Solve** have their own pages, and every sidebar section has a logo.
 - **Explain, Define and Research** (Ctrl+Alt+E / D / R) open inside the app, in the same style as everything else.
@@ -45,30 +65,12 @@ It watches your screen for plans, deadlines and promises, finds free times, keep
 - **Honest status.** Today shows whether Qwen4 is loading, warming up or ready, and it no longer says "ready" while the first reply is still slow.
 - **Telegram photos:** send a photo with "add this to my calendar" (or any question): it reads the photo and makes an Approve card.
 - **Turn off closes everything** the Secretary started, even after a crash.
-- **Fewer false pings:** Autopilot skips code and docs pages and stays quiet when it isn't sure.
 
 ---
 
-## ▌Today
-
-<img src="docs/img/today.png" alt="Today page" width="100%">
-
-Everything that needs you on one page, color-coded: 🩷 approvals, 🔵 what's next on your calendar, 🟠 deadlines from your calendar, Canvas and email, and 🟢 to-dos. Click a tile to filter. Ask anything from the box at the bottom.
-The chip at the top right shows Qwen4's status: **Loading**, **Warming up** (the first reply is slower), **Ready**, or **Paused** while the Image maker is on.
-
-## ▌Chat
-
-<img src="docs/img/chat.png" alt="Chat page" width="100%">
-
-- One conversation in the app and on Telegram. It remembers what you tell it.
-- It can use: your **Calendar**, **Gmail** and **Canvas** (reading), **web search** and reading web pages (recipes come back as ingredients and steps), your **to-dos and notes**, your **People**, your **research briefs** and **Library** files, and a search of **all your old chats**.
-- Asking for a change (add an event, send an email, text someone) makes an **Approve** card. Nothing happens until you press it.
-- **Think** level: Off, Low (recommended), High or Extra high. Higher is better at hard questions and slower.
-- The line above the message box shows how fast Qwen4 is reading and writing.
-
 ## ▌🩷 Autopilot
 
-Autopilot is the part that works without being asked. Turn it on in **Settings → Autopilot**.
+Autopilot is the part that works **without being asked**, and the main reason to run the Secretary. Most assistants wait for you to type; Autopilot notices things in the chats, emails and pages you're already reading and turns them into one-tap cards. Turn it on in **Settings → Autopilot**.
 
 **What it reads**
 - The text in the window you're using, every few seconds, with Windows' built-in text reader on your PC. **No screenshots are kept**, only short notes of new text and which apps you used.
@@ -95,7 +97,7 @@ Autopilot is the part that works without being asked. Turn it on in **Settings �
 
 ## ▌Inbox
 
-<img src="docs/img/inbox.png" alt="Inbox page" width="100%">
+(Picture: see [Autopilot in 20 seconds](#autopilot-in-20-seconds).)
 
 - Every Autopilot find in one list, newest first, with its buttons: **Add to calendar**, **Add to-do**, a free time to hold, **Copy reply**, or **No**.
 - It shows where each one came from ("Seen in Slack: can you send me the robot arm video?").
@@ -111,6 +113,23 @@ Autopilot is the part that works without being asked. Turn it on in **Settings �
 - Each habit it notices is **only a suggestion** until you press **Keep**. Only kept habits are used when it suggests times.
 - **Wrong**, **Edit** or **Remove** any habit, or type your own: "I don't do anything before 10 AM on weekends".
 - **Learn now** relearns from your calendar right away.
+
+## ▌Today
+
+<img src="docs/img/today.png" alt="Today page" width="100%">
+
+Everything that needs you on one page, color-coded: 🩷 approvals, 🔵 what's next on your calendar, 🟠 deadlines from your calendar, Canvas and email, and 🟢 to-dos. Click a tile to filter. Ask anything from the box at the bottom.
+The chip at the top right shows Qwen4's status: **Loading**, **Warming up** (the first reply is slower), **Ready**, or **Paused** while the Image maker is on.
+
+## ▌Chat
+
+<img src="docs/img/chat.png" alt="Chat page" width="100%">
+
+- One conversation in the app and on Telegram. It remembers what you tell it.
+- It can use: your **Calendar**, **Gmail** and **Canvas** (reading), **web search** and reading web pages (recipes come back as ingredients and steps), your **to-dos and notes**, your **People**, your **research briefs** and **Library** files, and a search of **all your old chats**.
+- Asking for a change (add an event, send an email, text someone) makes an **Approve** card. Nothing happens until you press it.
+- **Think** level: Off, Low (recommended), High or Extra high. Higher is better at hard questions and slower.
+- The line above the message box shows how fast Qwen4 is reading and writing.
 
 ## ▌🟠 Email
 
