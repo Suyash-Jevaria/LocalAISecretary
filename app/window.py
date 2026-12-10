@@ -265,6 +265,7 @@ def run_main(url, hidden=False):
     def closing():
         if not MAIN["quitting"]:                                     # X turns the whole Secretary off, Qwen4 too
             MAIN["quitting"] = True
+            MAIN["x_closed"] = True                                  # it's closing itself: close_main must not close it again
             config.log("window: closed with X, turning off")
             from app import server
             server.request_quit()
@@ -287,7 +288,9 @@ def close_main():
     """Quit: close the window for real (run_main returns)."""
     MAIN["quitting"] = True
     w = MAIN["win"]
-    if w is not None:
+    # Closed with X: the window is already closing. A second close at the same time makes pywebview
+    # remove it twice and show an "Unhandled exception ... 'master'" box, which stops the shutdown.
+    if w is not None and not MAIN.get("x_closed"):
         try:
             w.destroy()
         except Exception:
