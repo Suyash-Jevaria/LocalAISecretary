@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
 
 <p align="center">
   🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🩷 <b>Needs you</b>
@@ -9,12 +9,13 @@
 A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v3)
-> The code, setup steps and full guide are on the **[`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2)**.
+> ### ▌Get the current version (v3.1)
+> The code, setup steps and full guide are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
+> The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the previous version (3.0).
 > The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has packaged older versions.
 > This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
 
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/today.png" alt="Today page (demo data)" width="100%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/today.png" alt="Today page (demo data)" width="100%">
 
 <sub>Screenshot with made-up demo data.</sub>
 
@@ -28,20 +29,22 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 | 🟠 **Email** | Sorts Gmail, pings you about urgent mail, saves reply drafts in your style (you send them), suggests inbox clean-ups. |
 | 🟣 **People** | Remembers people you meet: follow-ups, birthdays, who's coming to your events, "who do I know at…?". |
 | 🟢 **Track** | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders. |
-| 🔵 **Screen Solve** | **Ctrl+Alt+A**: drag a box around a question and get the answer first, then the steps. |
+| 🔬 **Research** | **Ctrl+Alt+R** or the Research page: briefs with sources and APA references, as Markdown and PDF. |
+| 🧩 **Screen Solve** | **Ctrl+Alt+A**: drag a box around a question and get the answer first, then the steps. |
 | **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
+| **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 25 s after starting, and it closes everything it started when you turn it off. |
 
 <p>
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/email.png" alt="Email page (demo data)" width="49%">
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v2/docs/img/people.png" alt="People page (demo data)" width="49%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/email.png" alt="Email page (demo data)" width="49%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/people.png" alt="People page (demo data)" width="49%">
 </p>
 
 ## ▌Needs
 
-- Windows 10/11, Python 3.12+, Google Chrome.
+- Windows 10/11, Python 3.12+, Google Chrome, Microsoft Edge WebView2 (built into Windows 11).
 - An NVIDIA GPU. Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
 
-Setup steps are in the [README on the `v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2#install).
+Setup steps are in the [README on the `v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3#install).
 
 ## ▌Safety
 
@@ -55,4 +58,4 @@ Setup steps are in the [README on the `v2` branch](https://github.com/Suyash-Jev
 
 ## ▌Credits
 
-. Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
+Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models, [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
