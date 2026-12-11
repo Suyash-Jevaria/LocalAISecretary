@@ -68,12 +68,28 @@ EMBED_JS = """<script>if (window.top !== window) { document.documentElement.clas
   window.appGo = (p, src) => parent.postMessage({go: p, src: src}, location.origin); }</script>"""
 
 
-def app_page(doc, acc):
-    """Give a server-made page the app's look in its color, and make it work inside the app window."""
-    return doc.replace("</style>", APP_CSS + ":root{--acc:" + acc + "}</style>", 1).replace("</head>", EMBED_JS + "</head>", 1)
+def app_page(doc, acc, title=None):
+    """Give a server-made page the app's look in its color, and make it work inside the app window.
+    title: a full page (Habits, Images, Suggestions) gets the Inbox layout: centered column, big title, card rows."""
+    css = APP_CSS + ":root{--acc:" + acc + "}"
+    if title:
+        css += LAYOUT_CSS
+        doc = re.sub(r'<span class="k">[^<]*</span>', '<span class="k pt">' + title + '</span>', doc, count=1)
+    return doc.replace("</style>", css + "</style>", 1).replace("</head>", EMBED_JS + "</head>", 1)
 
 
-ACC = {"research": "#8c9eff", "solve": "#f5d547", "quick": "#4da3ff"}
+LAYOUT_CSS = """
+html body{max-width:964px;margin:0 auto;padding:40px 32px 28px}
+html body .top .k.pt{font:700 34px/1.2 var(--sans);letter-spacing:-.01em;color:var(--ink);margin-right:6px}
+html body .top{align-items:center}
+html body .h{background:var(--panel);border:1px solid var(--edge);border-left:3px solid var(--acc);border-radius:12px;
+ padding:14px 16px;margin:8px 0;align-items:center}
+html body h3{margin:26px 0 8px}
+"""
+
+
+ACC = {"research": "#8c9eff", "solve": "#f5d547", "quick": "#4da3ff",
+       "habits": "#5fd38d", "autopilot": "#ff6b8b", "suggest": "#ff6b8b", "images": "#4dd8e6"}
 
 BASE_CSS += """
 .prog{margin:14px 0 4px}.prog .ph{display:flex;justify-content:space-between;align-items:baseline;font:11px var(--mono);

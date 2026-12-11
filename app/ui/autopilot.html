@@ -71,8 +71,8 @@ function render(d) {
           (p.toDateString() !== new Date().toDateString() ? " " + p.toLocaleDateString([], {weekday: "short"}) : "")
     : st.status === "away" ? "<b>ON</b> · you're away, waiting"
     : st.status === "error" ? '<b class="err">Problem</b> ' + st.detail
-    : "<b>ON</b> · watching" + (st.last_scan ? " · last read " + st.last_scan + " (" + st.last_scan_secs + " s, " +
-        st.last_new_lines + " new lines)" : "") + (st.skipped ? " · " + st.skipped : "");
+    : "<b>ON</b> · watching" + (st.last_scan ? " · last read " + st.last_scan + " (" +
+        (st.last_scan_secs != null ? st.last_scan_secs + " s, " : "") + (st.last_new_lines || 0) + " new lines)" : "") + (st.skipped ? " · " + st.skipped : "");
   $("power").textContent = st.on ? "Turn off" : "Turn on"; $("power").classList.toggle("on", st.on);
   if (document.activeElement !== $("mins")) $("mins").value = String(st.scan_seconds);
   $("keep").checked = !!st.popup_keep;

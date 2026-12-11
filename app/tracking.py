@@ -9,7 +9,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from . import config, db
+from . import config, db, pings
 
 BREAK_MIN = 15
 STATE = {"away_since": None}
@@ -101,14 +101,25 @@ def deadline_radar(now):
     day = now.strftime("%Y-%m-%d")
     items = _deadlines()
     soon = [x for x in items if x.get("left") in ("today", "tomorrow", "2 days", "3 days")]
-    if now.hour >= 8 and soon and _once("trk_radar_" + day):
-        _say("trk-radar", f"{len(soon)} deadline{'s' if len(soon) > 1 else ''} in the next 3 days",
-             [f"{x['left'].upper()}: {x['title'].replace('Due: ', '')} ({x['from']})" for x in soon[:6]],
-             [{"label": "Open Today", "action": "trk:today:0", "main": True}], "DEADLINE RADAR", color="amber", icon="🟠")
+    # The summary comes after the 9 AM briefing (or from noon if there was none), and only lists deadlines
+    # nobody mentioned in the last 4 hours (the ping center keeps track across briefing, radar and Canvas).
+    briefed = db.kv_get("checkin_morning") == now.date().isoformat()
+    if now.hour >= 8 and (briefed or now.hour >= 12) and soon and not db.kv_get("trk_radar_" + day):
+        new = [x for x in soon if not pings.recently_told(x["title"])][:6]
+        if new and _once("trk_radar_" + day):
+            _say("trk-radar", f"{len(new)} deadline{'s' if len(new) > 1 else ''} in the next 3 days",
+                 [f"{x['left'].upper()}: {x['title'].replace('Due: ', '')} ({x['from']})" for x in new],
+                 [{"label": "Open Today", "action": "trk:today:0", "main": True}], "DEADLINE RADAR", color="amber", icon="🟠")
+            pings.told(*[x["title"] for x in new])
+        elif not new:
+            _once("trk_radar_" + day)                  # everything was already mentioned today: no summary
     for x in items:                                    # the day before (afternoon), once per deadline
-        if x.get("left") == "tomorrow" and now.hour >= 16 and _once("trk_due1_" + re.sub(r"\W", "", x["title"])[:40] + day):
+        if x.get("left") != "tomorrow" or now.hour < 16 or pings.recently_told(x["title"]):
+            continue
+        if _once("trk_due1_" + re.sub(r"\W", "", x["title"])[:40] + day):
             _say("trk-due1", f"Due tomorrow: {x['title'].replace('Due: ', '')}", [f"{x['when']} · {x['from']}"],
                  [{"label": "Open Today", "action": "trk:today:0", "main": True}], "DEADLINE RADAR", color="amber", icon="🟠")
+            pings.told(x["title"])
 
 
 # ---------------------------------------------------------------- subscriptions

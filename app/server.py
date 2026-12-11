@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
                                                   pages.ACC["solve" if job.get("solve") else "quick"]).encode("utf-8"),
                               "text/html; charset=utf-8")
         if u.path == "/autopilot":                     # the Autopilot window (settings, pause, what it saw)
-            return self._send(200, pages.autopilot_window().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.autopilot_window(), pages.ACC["autopilot"]).encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/autopilot":
             from . import planner, spotter
             return self._send(200, {"status": watcher.status(), "counts": watcher.counts(),
@@ -223,9 +223,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "spotter": {k: spotter.STATE[k] for k in ("status", "checked", "found", "last")},
                                     "prefs": planner.prefs()})
         if u.path == "/suggest":                       # Autopilot suggestions (meeting times, things to approve)
-            return self._send(200, pages.suggest_window().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.suggest_window(), pages.ACC["suggest"], "Suggestions").encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/habits":                        # learned habits: confirm / wrong / edit / add
-            return self._send(200, pages.habits_window().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.habits_window(), pages.ACC["habits"], "Habits").encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/popups":                    # the popup helper (app/popup.py) asks for new popups
             from . import notify
             try:
@@ -249,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import spotter
             return self._send(200, {"items": spotter.recent(25)})
         if u.path == "/images":                        # the Image maker window
-            return self._send(200, pages.images_window().encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200, pages.app_page(pages.images_window(), pages.ACC["images"], "Image maker").encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/images":
             jobs = [imagegen.job_view(j) for j in sorted(imagegen.JOBS.values(), key=lambda j: -j["id"])[:12]]
             hidden = bool(urllib.parse.parse_qs(u.query).get("hidden"))

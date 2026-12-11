@@ -197,6 +197,11 @@ def checkins():
                    json.dumps(facts, ensure_ascii=False, indent=1)[:3000]
         db.kv_set(f"checkin_{kind}", now.date().isoformat())
         deliver(text)
+        if kind == "morning":                        # the briefing told them about these deadlines
+            from . import pings
+            pings.told(*[x.split(" (")[0] for x in facts.get("canvas_due_soon", [])],
+                       *[e.get("title", "") for e in facts.get("calendar_today", []) if isinstance(e, dict)
+                         and str(e.get("title", "")).lower().startswith("due")])
         config.log(f"check-in sent: {kind}")
 
 

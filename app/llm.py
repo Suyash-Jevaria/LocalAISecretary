@@ -72,12 +72,16 @@ def slot_restore():
     try:
         r = _slot("restore")
         config.log(f"warm-up: loaded {r.get('n_restored', '?')} saved tok in {time.time() - t:.1f}s")
-    except Exception as e:
-        config.log("warm-up: saved copy not usable, re-reading:", type(e).__name__)
+    except urllib.error.HTTPError as e:
+        # Qwen4 answered and refused the file (old format, other model): it's really unusable.
+        config.log("warm-up: saved copy not usable, re-reading:", type(e).__name__, e.code)
         try:
             os.remove(os.path.join(config.KVCACHE, SLOT_FILE))
         except OSError:
             pass
+    except Exception as e:
+        # No answer (the app is turning off, Qwen4 stopped): the file is fine, keep it for the next start.
+        config.log("warm-up: saved copy not loaded this time (kept):", type(e).__name__)
 
 
 def slot_save():
