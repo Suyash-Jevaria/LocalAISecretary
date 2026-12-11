@@ -10,10 +10,12 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v3.1)
+> ### ▌Get the current version (v3.2)
+> **New in 3.2: about 30% faster.** Chat replies start in 0.5 s instead of 1.1 s, and the model file is 11.9 GB instead of 15.5 GB. Same accuracy in side-by-side tests on the build PC.
+>
 > The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
 > The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the previous version (3.0).
-> The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has packaged older versions.
+> The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has the notes for each version.
 > This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
 
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/today.png" alt="Today page (demo data)" width="100%">
@@ -58,7 +60,7 @@ Most assistants wait for you to type. Autopilot reads the window you're using (o
 | 🎓 **Canvas** | What's due, announcements and grades (read-only), with alerts before work is due. |
 | 📱 **Telegram & texts** | Chat and approve from your phone, send photos to add events, text people through Phone Link after you approve. |
 | **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
-| **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 25 s after starting, and it closes everything it started when you turn it off. |
+| **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 15 s after starting, and it closes everything it started when you turn it off. |
 
 <p>
 <img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/email.png" alt="Email page (demo data)" width="49%">
