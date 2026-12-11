@@ -9,7 +9,7 @@ Its headline feature is **🩷 Autopilot**: it reads what's on your screen as yo
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.1** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-31) · [Install](#install) · [Safety](#safety)
+**Version 3.2** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-32) · [Install](#install) · [Safety](#safety)
 
 > Screenshots use made-up demo data.
 
@@ -53,6 +53,23 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 3.2
+
+- **About 30% faster at everything.** The Secretary now runs the [Ora 2.6-bit](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) version of Qwen4 on a newer llama.cpp. Same answers, less waiting:
+
+| Job | 3.1 | 3.2 |
+|---|---|---|
+| Chat: reply starts / finishes | 1.1 s / 10 s | **0.5 s / 5 s** |
+| Writing speed | 31 tokens/s | **40 tokens/s** |
+| Autopilot, per screen | 7.3 s | **6.4 s** |
+| Email sorting, per email | 6.7 s | **5.5 s** |
+| Hotkeys (Summarize, Explain, Define) | 9.2 s | **6.8 s** |
+| Screen Solve with a picture | 22–45 s | **20–34 s** |
+| Accuracy (Autopilot, email, Screen Solve) | same | same |
+
+- **Lighter on your PC.** The model file is 11.9 GB instead of 15.5 GB, so the PC keeps more memory free while it works, and the saved warm-up is smaller (about 250 MB).
+- Measured on the build PC below with made-up data, using the Secretary's own jobs.
 
 ## ▌What's new in 3.1
 
@@ -264,7 +281,7 @@ These rules are built into the code, not just the AI's instructions:
 | Chats, to-dos, People, email summaries, Autopilot notes, habits | `data\secretary.db` on your PC |
 | Google, Canvas and Telegram keys | `data\vault.bin`, encrypted so only your Windows account can open it |
 | Card photos | `data\people` |
-| Qwen4's saved warm-up (for fast starts, about 400 MB) | `data\kvcache` |
+| Qwen4's saved warm-up (for fast starts, about 250 MB) | `data\kvcache` |
 | The app window's settings | `data\webview` |
 | Research briefs, pictures, your files | `Documents\Secretary Research`, `Secretary Images`, `Secretary Library` |
 
@@ -275,12 +292,14 @@ Nothing is sent to an AI service. Google (Gmail, Calendar) and Telegram only see
 
 - Windows 10/11, Python 3.12+, Google Chrome (for PDFs) and the Microsoft Edge WebView2 Runtime (built into Windows 11).
 - NVIDIA GPU(s). Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
-- A llama.cpp CUDA build and a GGUF model. These are too big for the repo, so download them separately.
+- llama.cpp **b13045 or newer** (CUDA build) and the model files below. They're too big for the repo, so download them separately (about 34 GB in all).
 
 ## ▌Install
 
-1. Put llama.cpp in `ai\llama\`. Rename `llama-server.exe` to `Secretary AI.exe`.
-2. Put the model in `ai\model\`. If your file names or GPUs differ, edit `LLAMA_ARGS` in `app\config.py`.
+1. Put llama.cpp in `ai\llama\` (Windows CUDA 12.4 build, b13045 or newer, from the [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases)). Copy `llama-server.exe` and name the copy `Secretary AI.exe`.
+2. Put the model in `ai\model\`: `Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf` (11.9 GB) from [`oracomputing/Qwen4-35B-A3B-Ora-GGUF`](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF). Only the first file is needed.
+   Put `Qwen4-35B-A3B-ngram-Q8_0.gguf` (21.8 GB, from the `ngram\` folder of [`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)) in `ai\model\ngram\`.
+   If your file names or GPUs differ, edit `MODEL` and `LLAMA_ARGS` in `app\config.py`.
 3. Optional, for Image model: put `mmproj-Qwen4-35B-A3B-BF16.gguf` (0.9 GB, from the model's Hugging Face repo) in `ai\model\vision\`.
 4. Optional, for Image maker (about 12.5 GB):
    - Unzip the stable-diffusion.cpp Windows CUDA 12 release into `ai\image\sdcpp\`. Copy `cudart64_12.dll`, `cublas64_12.dll` and `cublasLt64_12.dll` from `ai\llama\` if they're missing.
@@ -319,4 +338,4 @@ TESTING.md        checklist for testing by hand
 
 ## ▌Credits
 
-Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models, [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
+Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models (the [Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) 2.6-bit version, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).

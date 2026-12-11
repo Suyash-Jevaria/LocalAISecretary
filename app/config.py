@@ -20,7 +20,9 @@ AI = os.path.join(ROOT, "ai")
 # A renamed copy of llama-server.exe, so Task Manager shows "Secretary AI" (same program; it loads the DLLs beside it).
 LLAMA_EXE = os.path.join(AI, "llama", "Secretary AI.exe")
 LLAMA_DIR = os.path.join(AI, "model")
-MODEL = os.path.join(LLAMA_DIR, "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf")
+# Ora 2.6bpw (oracomputing/Qwen4-35B-A3B-Ora-GGUF, part 1 only), needs llama.cpp b13045+. 2026-12-10 A/B test vs the
+# GSQ IQ3_XXS it replaced: ~30% faster on every Secretary job, same accuracy (ai\NOTES.md).
+MODEL = os.path.join(LLAMA_DIR, "Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf")
 NGRAM = os.path.join(LLAMA_DIR, "ngram", "Qwen4-35B-A3B-ngram-Q8_0.gguf")
 # Image mode add-on (Screen Solve "Image mode"): lets Qwen4 look at screenshots. Only loaded while image mode is on.
 MMPROJ = os.path.join(LLAMA_DIR, "vision", "mmproj-Qwen4-35B-A3B-BF16.gguf")
