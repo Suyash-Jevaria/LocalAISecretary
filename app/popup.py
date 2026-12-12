@@ -99,10 +99,10 @@ class Card:
             tk.Label(self.body, text=ln, bg=CARD, fg=MID, font=a.f_text, justify="left", anchor="w",
                      wraplength=a.s(600)).pack(fill="x", pady=(a.s(4), 0))
         if p.get("note"):
-            tk.Label(self.body, text=p["note"], bg=CARD, fg=ACCENT["green"], font=a.f_text, anchor="w",
+            tk.Label(self.body, text=p["note"], bg=CARD, fg=ACCENT["green"], font=a.f_text, anchor="w", justify="left",
                      wraplength=a.s(600)).pack(fill="x", pady=(a.s(8), 0))
         btns = p.get("buttons") or []
-        if btns and not p.get("note"):
+        if btns and (not p.get("note") or p.get("note_keep")):
             row = tk.Frame(self.body, bg=CARD)
             row.pack(fill="x", pady=(a.s(10), 0))
             for b in btns[:6]:
@@ -145,6 +145,10 @@ class Card:
 
     def done(self, action, before, r):
         if self.key not in self.app.cards:
+            return
+        if action.startswith("why:") and r.get("ok"):          # "Why?": show the reasons, keep the buttons
+            self.fill({**before, "note": r.get("text") or "", "note_keep": True, "busy": False})
+            self.app.place()
             return
         note = ("✓ " if r.get("ok") else "✕ ") + (r.get("text") or "Done")
         self.fill({**before, "note": note, "color": "green" if r.get("ok") else "amber", "busy": False})

@@ -9,7 +9,7 @@ Its headline feature is **🩷 Autopilot**: it reads what's on your screen as yo
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.2** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-32) · [Install](#install) · [Safety](#safety)
+**Version 3.3** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-33) · [Install](#install) · [Safety](#safety)
 
 > Screenshots use made-up demo data.
 
@@ -53,6 +53,17 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 3.3
+
+- **🩷 Smarter, fewer pings.** The same thing never pings you twice from different places (a deadline, a reminder and an email about one event now give you one ping), and each event gets one reminder instead of three. Press **Why?** on a card to see a short reason.
+- **Better meeting times.** When someone asks to meet, the Secretary lists your free times, then the AI picks the three that fit your habits and what they asked for. The card shows quick picks right away and updates a few seconds later.
+- **Coffee chats and intro calls.** It catches LinkedIn-style asks like "quick intro call", "Tue 2-4pm works best for me" or "sometime next week?". It only offers times inside their ranges, skips days you're out of office or on vacation (every day of a multi-day trip), and starts the reply with "Those times don't work for me, but I'm free ..." when nothing fits.
+- **Time zones.** It reads "3pm London time" or "2 to 4 Eastern", shows both clocks on the card, and handles daylight saving correctly.
+- **It knows who you are.** In **Settings → About me**, add your names, email addresses and time zone. It then never books a meeting "with you" and never saves you to People. Only what you type there is used.
+- **New hotkeys.** **Ctrl+Alt+C** turns highlighted text into a calendar event, and **Ctrl+Alt+G** drafts a reply to the email you have open. Both end in an **Approve** card. Nothing is added or sent on its own.
+- **Shortcut wheel.** Hold **Ctrl+Alt+Space** for a round menu at your mouse with every action in it. Move toward a choice and let go. It uses no memory or GPU while closed.
+- **A friendly step-by-step guide:** [docs/GUIDE.md](docs/GUIDE.md).
 
 ## ▌What's new in 3.2
 
@@ -224,6 +235,9 @@ Work in any app. Press **?** or **Keys** in the Secretary to see them any time.
 | **Ctrl+Alt+E** | Explain the highlighted text simply |
 | **Ctrl+Alt+D** | Define the highlighted word or phrase |
 | **Ctrl+Alt+R** | 🔬 Research brief on the highlighted text |
+| **Ctrl+Alt+C** | 📅 Make a calendar event from the highlighted text (you Approve it) |
+| **Ctrl+Alt+G** | ✉️ Draft a reply to the open email (saved as a draft, never sent) |
+| **Ctrl+Alt+Space** | 🎡 Shortcut wheel: every action in one round menu at your mouse |
 
 Summarize, Explain and Define open as a panel in the app. Ask follow-ups there, **Copy** the answer, or press **Research this**. **Esc** closes it.
 

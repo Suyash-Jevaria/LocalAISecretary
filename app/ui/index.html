@@ -151,6 +151,7 @@
  .ib-card .unsure { color:var(--due); }
  .ib-card .t { font-size:18px; font-weight:600; margin:4px 0; }
  .ib-card .x { color:var(--ink); font-size:15px; } .ib-card .seen { color:var(--dim); font-size:13px; margin-top:4px; }
+ .ib-card .why { white-space:pre-line; color:var(--mid); font-size:13px; margin:6px 0 2px; }
  .ib-card .reply { border-left:3px solid var(--line2); padding:4px 10px; margin:8px 0; color:var(--mid); font-size:14px; }
  .ib-btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
  button.go { border-color:var(--todo); color:var(--todo); }
@@ -737,7 +738,9 @@ function ibRender(d) {
     c.append(ibEl("div", "seen", it.seen));
     const row = ibEl("div", "ib-btns");
     for (const b of it.buttons) row.append(ibBtn(b.label, async () => {
-      const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) alert(r.text); }, b.main ? "main" : ""));
+      const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) return alert(r.text);
+      if (b.action.startsWith("why:")) { WHY[it.id] = WHY[it.id] ? "" : r.text; ibTick(); } }, b.main ? "main" : ""));
+    if (WHY[it.id] && it.waiting) c.append(ibEl("div", "why", WHY[it.id]));
     if (it.kind === "schedule_request" && it.waiting)
       row.append(ibBtn(it.thumb === "up" ? "👍 ✓" : "👍", () => ibPost("/api/inbox/act", {action: "up:" + it.id})),
                  ibBtn(it.thumb === "down" ? "👎 ✓" : "👎", () => ibPost("/api/inbox/act", {action: "down:" + it.id})));
@@ -745,6 +748,7 @@ function ibRender(d) {
     L.append(c);
   }
 }
+const WHY = {};                                    // "Why?" reasons the user opened (hidden until pressed)
 async function ibTick() { if (page !== "inbox") return;
   try { ibRender(await (await fetch("/api/inbox")).json()); } catch (e) {} }
 setInterval(ibTick, 3000);

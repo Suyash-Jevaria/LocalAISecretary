@@ -355,7 +355,7 @@ def alerts():
                 from . import pings
                 # "about a day" is skipped if the briefing or radar mentioned it in the last 4 hours;
                 # "under 3 hours" always comes (it's the last warning).
-                if _new([f"due-{hours}-{it['id']}-{it['due_iso']}"]) and (hours == 3 or not pings.recently_told(it["title"])):
+                if _new([f"due-{hours}-{it['id']}-{it['due_iso']}"]) and (hours == 3 or pings.should_ping(it["title"], "deadline")):
                     pings.told(it["title"])
                     msgs.append(f"ðŸ“š Due in {'under 3 hours' if hours == 3 else 'about a day'}: {it['title']} "
                                 f"({it['course']}), {it['due']}")

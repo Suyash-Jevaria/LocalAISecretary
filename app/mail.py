@@ -165,7 +165,8 @@ items = things to put on the calendar or to-do list or people to remember:
 Answer compact JSON, leave out empty fields:
 {{"category": "school|jobs|money|people|newsletter|promo|updates|other", "urgent": false, "why": "few words",
  "needs_reply": false, "summary": "one line, max 120 chars", "items": [{{"kind": "...", "title": "...", "date": "YYYY-MM-DD",
- "time": "HH:MM", "with": "", "quote": "exact words, max 80 chars"}}], "bill": {{"service": "", "amount": "$", "due": "YYYY-MM-DD",
+ "time": "HH:MM", "tz": "time zone written with the time, e.g. EST or London", "with": "",
+ "quote": "exact words, max 80 chars"}}], "bill": {{"service": "", "amount": "$", "due": "YYYY-MM-DD",
  "recurring": true}}}}
 
 EMAIL
@@ -178,26 +179,126 @@ Labels: {', '.join(labels)}
     return llm.json_call(prompt, max_tokens=500, purpose="side")
 
 
-def _draft(msg, row):
-    from . import google, llm
+QUOTED = re.compile(r"\n(On .{5,120}wrote:|-{2,} ?Original Message|From: .{3,120}\nSent: |_{10,})", re.S)
+
+
+def thread_text(thread_id, limit=6000):
+    """The whole Gmail thread as plain text for the AI, oldest first, trimmed: quoted history cut off each message,
+    the newest message up to 3000 characters, older ones up to 800, at most the last 8 messages.
+    Returns (text, last_from_others_id, subject). One Gmail read (threads.get)."""
+    from . import google, planner
+    t = google.api("GET", f"{google.GMAIL}/threads/{urllib.parse.quote(str(thread_id))}", {"format": "full"})
+    msgs = t.get("messages", [])[-8:]
+    parts, last_other, subject = [], None, ""
+    for i, m in enumerate(msgs):
+        h = google._headers(m)
+        subject = subject or h.get("subject", "")
+        body = re.sub(r"[ \t]+", " ", google._body(m.get("payload") or {}))
+        body = QUOTED.split(body)[0]
+        body = re.sub(r"(?m)^>.*$", "", body)
+        body = re.sub(r"\n\s*\n+", "\n\n", body).strip()
+        cap = 3000 if i == len(msgs) - 1 else 800
+        mine = planner.is_me(h.get("from", "")) or "SENT" in m.get("labelIds", [])
+        if not mine:
+            last_other = m["id"]
+        parts.append(f"--- {'YOU (the user)' if mine else google._short_from(h.get('from'))}, {h.get('date', '')[:22]}:\n"
+                     + (body[:cap] + (" […]" if len(body) > cap else "")))
+    text = "\n".join(parts)
+    if len(text) > limit:                         # keep the newest messages whole, trim from the oldest
+        text = "[older messages trimmed]\n" + text[-limit:]
+    return text, last_other or (msgs[-1]["id"] if msgs else None), subject
+
+
+def _write_reply(thread, subject):
+    """Qwen4 writes the reply from the whole thread, in the user's style. Never accepts or promises anything."""
+    from . import llm
     style = learn_style()
-    r = llm.json_call(f"""Write a reply to this email AS the user, in their style. Keep it short and natural.
+    r = llm.json_call(f"""Write a reply to the LAST message of this email thread AS the user, in their style. Keep it
+short and natural, and use the earlier messages for context (don't repeat what was already said or asked).
 Never accept, decline, agree to, or promise anything on the user's behalf, and never invent facts: where the user must
 decide or add information, leave a clear [bracket] like [yes/no], [your answer] or [time that works]. No subject line.
 How the user writes: {style or 'short, friendly, plain'}
 Today: {_now().strftime('%a %b %d')}
 
-EMAIL from {msg['from']}, subject "{msg['subject']}":
-{msg['body'][:4000]}
+THREAD "{subject[:150]}" (oldest first):
+{thread}
 
 Answer JSON: {{"reply": "..."}}""", max_tokens=500, purpose="side")
-    body = str(r.get("reply") or "").strip()
+    return str(r.get("reply") or "").strip()
+
+
+def _draft(msg, row):
+    """Auto-draft for new mail that needs a reply: reads the whole thread (trimmed), saves a Gmail DRAFT only."""
+    from . import google
+    try:
+        thread, _, _ = thread_text(row.get("thread") or msg.get("thread_id"))
+    except Exception as e:
+        config.log("mail: thread read failed, using the newest email:", type(e).__name__)
+        thread = f"--- {msg['from']}:\n{msg['body'][:4000]}"
+    body = _write_reply(thread, msg["subject"])
     if not body:
         return None
-    raw, thread, _ = google.build_mail(None, None, body, reply_to=msg["id"])
+    raw, thread_id, _ = google.build_mail(None, None, body, reply_to=msg["id"])
     with google.only("draft"):                          # the lock allows creating a draft here, nothing else
-        d = google.save_draft(raw, thread)              # a DRAFT only: the user sends it from Gmail
+        d = google.save_draft(raw, thread_id)           # a DRAFT only: the user sends it from Gmail
     return d.get("draft_id")
+
+
+# ---------------------------------------------------------------- "draft a reply to this" (wheel / Ctrl+Alt+G)
+def _find_thread(text):
+    """The Gmail thread for an email the user has open/selected: by Subject (+ sender), else by a distinctive line."""
+    from . import google
+    subj = re.search(r"(?im)^\s*subject:\s*(.+)$", text)
+    subj = subj.group(1).strip() if subj else ""
+    if not subj:                                        # a Gmail window title: "Re: Lunch? - me@x.com - Gmail"
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        subj = re.sub(r"\s+-\s+\S+@\S+\s+-\s+Gmail.*$|\s+-\s+Gmail$", "", first)[:120] if len(first) < 150 else ""
+    sender = next((a for a in re.findall(r"[\w.+-]+@[\w-]+\.[\w.-]+", text) if not _me(a)), "")
+    tries = []
+    clean = re.sub(r"^(re|fwd?|aw):\s*", "", subj, flags=re.I).replace('"', "")
+    if clean:
+        tries.append(f'subject:"{clean}"' + (f" from:{sender}" if sender else ""))
+        tries.append(f'subject:"{clean}"')
+    lines = sorted((ln.strip() for ln in text.splitlines() if 30 <= len(ln.strip()) <= 200), key=len, reverse=True)
+    if lines:
+        tries.append('"' + " ".join(lines[0].replace('"', "").split()[:10]) + '"')
+    for q in tries:
+        ids = google.api("GET", google.GMAIL + "/messages", {"q": q, "maxResults": 3}).get("messages", [])
+        if ids:
+            return ids[0]["threadId"]
+    return None
+
+
+def _me(addr):
+    from . import planner
+    return planner.is_me(addr)
+
+
+def draft_for_text(text):
+    """Text of the email the user has open/selected -> finds the Gmail thread, reads the whole thread, writes a reply
+    in the user's style -> Approve card "Save draft". NEVER sends; nothing is saved until the user presses Save draft.
+    Returns {"ok", "action_id", "message"}."""
+    from . import google, notify
+    text = str(text or "").strip()
+    if not text:
+        return {"ok": False, "action_id": None, "message": "Select the email (or open it) first."}
+    if not google.status()["connected"]:
+        return {"ok": False, "action_id": None, "message": "Gmail isn't connected (Settings)."}
+    tid = _find_thread(text)
+    if not tid:
+        return {"ok": False, "action_id": None, "message": "I couldn't find that email in Gmail."}
+    thread, reply_to, subject = thread_text(tid)
+    body = _write_reply(thread, subject)
+    if not body:
+        return {"ok": False, "action_id": None, "message": "The draft came out empty. Try again."}
+    raw, thread_id, shown = google.build_mail(None, None, body, reply_to=reply_to)
+    subj = shown.split("Subject: ", 1)[1].split("\n", 1)[0] if "Subject: " in shown else subject
+    row = db.add_action("gmail_draft", {"raw": raw, "thread": thread_id}, f"Save draft: {subj}"[:200], shown)
+    notify.popup(f"dr{row['id']}", f"Draft reply: {subj}"[:150],
+                 [body[:250], "Saved to Gmail Drafts only when you press Save draft. Never sent."],
+                 [{"label": "Save draft", "action": f"mail:save:{row['id']}", "main": True},
+                  {"label": "Skip", "action": f"mail:skip:{row['id']}"}], color="blue", label="EMAIL · DRAFT")
+    return {"ok": True, "action_id": row["id"], "message": f"Draft ready for \"{subj}\". Press Save draft to put it in Gmail."}
 
 
 def _say(key, title, lines, buttons, label, telegram=True, color="blue"):
@@ -239,7 +340,9 @@ def process(m, scan, people_mail):
         urgent = False
     if addr in fb.get("yes", []):
         urgent = True
-    needs = bool(c.get("needs_reply")) and not signals["automated_sender"]
+    from . import planner
+    from_me = planner.is_me(addr)                       # a note to self / own mail: no reply draft, no scheduling
+    needs = bool(c.get("needs_reply")) and not signals["automated_sender"] and not from_me
     db.run("UPDATE emails SET summary=?, category=?, urgent=?, why=?, needs_reply=?, status=? WHERE id=?",
            (str(c.get("summary") or msg["subject"])[:200], str(c.get("category") or "other")[:20], int(urgent),
             str(c.get("why") or "")[:80], int(needs), "alerted" if urgent else "new", m["id"]))
@@ -266,7 +369,8 @@ def process(m, scan, people_mail):
             config.log("mail: draft failed:", type(e).__name__, e)
     item = {"app": "Gmail", "title": row["subject"], "snippet": msg["body"][:1500], "ts": _ts()}
     for it in (c.get("items") or [])[:4]:               # deadlines/events -> calendar cards, promises -> to-dos, people -> ask
-        if isinstance(it, dict) and it.get("kind") in ("event", "deadline", "task", "schedule_request", "person") and it.get("title"):
+        if isinstance(it, dict) and it.get("kind") in ("event", "deadline", "task", "schedule_request", "person") and it.get("title") \
+                and not (from_me and it["kind"] in ("schedule_request", "person")):
             try:
                 spotter.handle(it, item)
             except Exception as e:
@@ -351,6 +455,14 @@ def act(action, where="app"):
     if verb == "drafts":
         os.startfile(gmail_link(page="drafts"))
         return True, "Opened your Gmail drafts."
+    if verb in ("save", "skip"):                          # the Save draft / Skip buttons on a draft_for_text card
+        a = db.action(int(arg)) if arg.isdigit() else None
+        if not a or a["kind"] != "gmail_draft":           # these buttons only ever approve a draft, never a send
+            return False, "That draft is gone."
+        from . import telegram
+        ok, text = telegram.decide(int(arg), "approve" if verb == "save" else "cancel", where)
+        notify.close_popup(f"dr{arg}")
+        return ok, text
     if verb == "done":
         db.run("UPDATE emails SET status='done' WHERE id=?", (arg,))
         notify.close_popup(f"m{arg}")

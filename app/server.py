@@ -173,7 +173,9 @@ class Handler(BaseHTTPRequestHandler):
             since = float((urllib.parse.parse_qs(u.query).get("since") or ["0"])[0] or 0)
             return self._send(200, llm.TRACK.summary(since, purpose="chat"))
         if u.path == "/api/about":
-            return self._send(200, {"text": db.kv_get("about", "")})
+            s = config.settings()
+            return self._send(200, {"text": db.kv_get("about", ""), "my_names": s.get("my_names", ""),
+                                    "my_emails": s.get("my_emails", ""), "my_tz": s.get("my_tz", "")})
         qs = urllib.parse.parse_qs(u.query)
         if u.path == "/research":
             return self._send(200, pages.app_page(pages.research_list(), pages.ACC["research"]).encode("utf-8"),
@@ -407,6 +409,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if p == "/api/about":
             db.kv_set("about", str(body.get("text") or "")[:6000].strip())
+            for k in ("my_names", "my_emails", "my_tz"):   # who the user is + their zone: only what they type here
+                if k in body:
+                    config.save_setting(k, str(body.get(k) or "")[:1000].strip())
             return self._send(200, {"ok": True})
         if p == "/api/track/settings":                # travel time, prep time, "where was I?" on/off
             ms = db.kv_get("meet_settings") or {}

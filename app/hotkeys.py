@@ -2,12 +2,17 @@
   Ctrl+Alt+S  summarize      Ctrl+Alt+E  explain      Ctrl+Alt+D  define      Ctrl+Alt+R  research brief
   Ctrl+Alt+A  Screen Solve: drag a box on the screen (Enter = whole screen); Qwen4 answers what's in it.
   Ctrl+Alt+W  Autopilot: read the window in front right now (plans, deadlines, promises), even when it's off.
+  Ctrl+Alt+C  calendar event from the highlighted text (Approve card)
+  Ctrl+Alt+G  reply draft for the email that's open or highlighted (Approve card, never sent)
+  Ctrl+Alt+Space (setting "wheel_hotkey")  Shortcut Wheel: every action in one round menu at the mouse (app/wheel.py).
 The text is copied with a simulated Ctrl+C; whatever was on the clipboard before is put back afterwards."""
 import ctypes
 import ctypes.wintypes as wt
+import importlib
 import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -33,8 +38,35 @@ kernel32.GlobalUnlock.argtypes = [wt.HGLOBAL]
 kernel32.GlobalAlloc.restype = wt.HGLOBAL
 kernel32.GlobalAlloc.argtypes = [wt.UINT, ctypes.c_size_t]
 user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.keybd_event.argtypes = [ctypes.c_ubyte, ctypes.c_ubyte, wt.DWORD, ctypes.c_size_t]
+user32.EnumClipboardFormats.restype = wt.UINT
+user32.EnumClipboardFormats.argtypes = [wt.UINT]
+user32.RegisterClipboardFormatW.restype = wt.UINT
+user32.RegisterClipboardFormatW.argtypes = [wt.LPCWSTR]
+kernel32.GlobalSize.restype = ctypes.c_size_t
+kernel32.GlobalSize.argtypes = [wt.HGLOBAL]
+kernel32.GlobalFree.argtypes = [wt.HGLOBAL]
+TAG = 0x5EC2E7A1                     # marks keys the Secretary presses itself (the wheel's key hook ignores them)
 
-KEYS = {ord("S"): "summarize", ord("E"): "explain", ord("D"): "define", ord("R"): "research", ord("A"): "solve", ord("W"): "watch", ord("P"): "person"}
+KEYS = {ord("S"): "summarize", ord("E"): "explain", ord("D"): "define", ord("R"): "research", ord("A"): "solve", ord("W"): "watch",
+        ord("P"): "person", ord("C"): "event", ord("G"): "draft"}
+# Every action a hotkey or the Shortcut Wheel can run: id -> (label on the wheel, icon, color, needs highlighted text)
+ACTIONS = {
+    "summarize": ("Summarize", "summarize", "#8c9eff", True),
+    "explain": ("Explain", "explain", "#5fd3c8", True),
+    "define": ("Define", "define", "#e0a3ff", True),
+    "chat": ("Ask", "chat", "#ff6b8b", False),
+    "event": ("Event", "event", "#4da3ff", True),
+    "draft": ("Reply", "draft", "#ff8f6b", True),
+    "remember": ("Remember", "remember", "#5fd38d", True),
+    "solve": ("Solve", "solve", "#f5d547", False),
+    "research": ("Research", "research", "#7fb2ff", False),
+    "watch": ("Read screen", "watch", "#9aa4b0", False),
+    "person": ("Who is this", "person", "#b48cff", True),
+}
+DEFAULT_WHEEL = ["summarize", "explain", "define", "chat", "event", "draft", "remember", "solve"]
+DEFAULT_WHEEL_KEY = "Ctrl+Alt+Space"
+MAIL_TITLE = re.compile(r"gmail|outlook|\bmail\b|inbox|thunderbird", re.I)
 TITLES = {"summarize": "Summary", "explain": "Explanation", "define": "Definition"}
 PROMPTS = {
     "summarize": "Summarize this text for a student: the main point first, then 3-6 short '- ' bullets with the key details. "
@@ -92,16 +124,93 @@ def _set_clip(text):
         user32.CloseClipboard()
 
 
+CLIP_LIMIT = 64 << 20                 # bytes kept in memory (for under a second) to put the old clipboard back
+
+
+def _clip_formats(present):
+    """The clipboard formats worth putting back: text, HTML/rich text, pictures, copied files. Others are skipped
+    (app-private formats can be huge or not even memory)."""
+    pic = next((f for f in present if f in (8, 17)), 8)              # the picture as the app put it (the other is made from it)
+    want = [CF_UNICODETEXT, pic, 15]                                  # text, picture (DIB/DIBV5), files (HDROP)
+    want += [user32.RegisterClipboardFormatW(n) for n in ("HTML Format", "Rich Text Format", "PNG", "Preferred DropEffect")]
+    return [f for f in want if f in present]
+
+
+def _snapshot_clip():
+    """A copy of what's on the clipboard now, as [(format, bytes)], to put back later."""
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return None
+    try:
+        present, f = [], 0                           # in Windows' order: the app's own formats come first
+        while True:
+            f = user32.EnumClipboardFormats(f)
+            if not f:
+                break
+            present.append(f)
+        out, total = [], 0
+        for fmt in _clip_formats(present):
+            h = user32.GetClipboardData(fmt)
+            size = kernel32.GlobalSize(h) if h else 0
+            if not size or total + size > CLIP_LIMIT:
+                continue
+            p = kernel32.GlobalLock(h)
+            if not p:
+                continue
+            try:
+                out.append((fmt, ctypes.string_at(p, size)))
+                total += size
+            finally:
+                kernel32.GlobalUnlock(h)
+        return out
+    finally:
+        user32.CloseClipboard()
+
+
+def _put_clip(items):
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return
+    try:
+        user32.EmptyClipboard()
+        for fmt, data in items or []:
+            h = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not h:
+                continue
+            p = kernel32.GlobalLock(h)
+            ctypes.memmove(p, data, len(data))
+            kernel32.GlobalUnlock(h)
+            if not user32.SetClipboardData(fmt, h):
+                kernel32.GlobalFree(h)
+    finally:
+        user32.CloseClipboard()
+
+
+def _restore_clip(old, copied, seq):
+    """Put the old clipboard back, unless the user copied something new in the meantime."""
+    if user32.GetClipboardSequenceNumber() != seq and _get_clip() != copied:
+        return
+    _put_clip(old)
+
+
 def _key(vk, up=False):
-    user32.keybd_event(vk, 0, KEYUP if up else 0, 0)
+    user32.keybd_event(vk, 0, KEYUP if up else 0, TAG)
 
 
-def copy_selection():
-    """Ctrl+C in the app in front, read the new clipboard text, then put the old clipboard back."""
+def copy_selection(wait_keys=True):
+    """Ctrl+C in the app in front, read the new clipboard text, then put the old clipboard back (text, rich text,
+    pictures and copied files). wait_keys=False: the caller (the Shortcut Wheel) has already released the hotkey's
+    keys for the apps, so don't wait for the user to let go of them."""
     deadline = time.time() + 1.5                       # wait until the hotkey's Ctrl/Alt are released
-    while time.time() < deadline and any(user32.GetAsyncKeyState(k) & 0x8000 for k in (VK_CONTROL, VK_MENU, VK_SHIFT)):
+    while wait_keys and time.time() < deadline and any(user32.GetAsyncKeyState(k) & 0x8000 for k in (VK_CONTROL, VK_MENU, VK_SHIFT)):
         time.sleep(0.03)
-    old = _get_clip()
+    old = _snapshot_clip()
     seq = user32.GetClipboardSequenceNumber()
     _key(VK_CONTROL)
     _key(VK_C)
@@ -116,7 +225,9 @@ def copy_selection():
             text = _get_clip()
             break
     if text is not None:
-        threading.Timer(0.6, _set_clip, args=(old,)).start()
+        if old is None:                                 # couldn't read the old clipboard: keep the old behavior
+            old = []
+        threading.Timer(0.6, _restore_clip, args=(old, text, user32.GetClipboardSequenceNumber())).start()
     return (text or "").strip()
 
 
@@ -322,21 +433,213 @@ def stash(text):
     return qid
 
 
-def _on_hotkey(kind):
+# ---------------------------------------------------------------- actions (hotkeys and the Shortcut Wheel)
+def _popup(key, title, lines, buttons=(), busy=False, color="blue"):
+    from . import notify
+    notify.popup("wheel-" + key, title, lines, list(buttons), color=color, label="SECRETARY", busy=busy)
+
+
+def _window_text():
+    """The words in the window in front (Windows OCR), for 'reply to the open email' with nothing highlighted."""
+    try:
+        from . import capture
+        rect = capture.window_rect()
+        return capture.ocr(capture.grab_bmp(rect)).strip() if rect else ""
+    except Exception as e:
+        config.log("hotkeys: reading the window failed:", type(e).__name__, e)
+        return ""
+
+
+# Built by the Email & Calendar chat (CONTRACTS.md). Until they exist the wheel says "coming soon".
+FROM_TEXT = {"event": ("planner", "event_from_text", "Calendar event", "Reading the date and time…", "blue"),
+             "draft": ("mail", "draft_for_text", "Reply draft", "Reading the email thread and writing a draft…", "amber")}
+
+
+def from_text(kind, text):
+    mod, fn, title, busy, color = FROM_TEXT[kind]
+    try:
+        func = getattr(importlib.import_module("." + mod, __package__), fn)
+    except (ImportError, AttributeError):
+        return _popup(kind, title, ["Coming soon: this arrives with the next update."], color="grey")
+    if not text:
+        return _popup(kind, title, ["Highlight the text first (an email, a message, a date), then try again."], color="grey")
+    _popup(kind, title, [busy], busy=True, color=color)
+    try:
+        r = func(text) or {}
+    except Exception as e:
+        config.log(f"hotkeys: {fn} failed:", type(e).__name__, e)
+        r = {"ok": False, "message": "Sorry, that didn't work. Please try again."}
+    if r.get("ok") and r.get("action_id"):          # they show their own Approve popup: just close "working…"
+        from . import notify
+        return notify.close_popup("wheel-" + kind)
+    msg = r.get("message") or ("Done." if r.get("ok") else "Couldn't do that.")
+    _popup(kind, title, [msg], color=color if r.get("ok") else "grey")
+
+
+def ask(text):
+    """Ask about the highlighted text: the quick window with the text loaded, waiting for a question (no AI call
+    until one is typed). Nothing highlighted: the Chat page."""
+    if not text:
+        from . import inbox
+        inbox.OPEN_REQ.update(t=time.time(), page="chat")
+        return window.open_app(config.APP_URL + "/#chat")
+    qid = next(_ids)
+    QUICK[qid] = {"title": "Ask", "text": text, "out": ["Ask anything about this text below."], "done": True, "error": None,
+                  "meta": "", "started": time.time(), "solve": False,
+                  "messages": [{"role": "user", "content": "Here is some text I highlighted. I'll ask about it next.\n\nTEXT:\n"
+                                + text[:12000]},
+                               {"role": "assistant", "content": "Got it. What would you like to know about it?"}]}
+    window.open_app(f"{config.APP_URL}/quick?id={qid}", (640, 620))
+
+
+def remember(text):
+    """Save the highlighted text: short = a memory (like the ones Chat learns), long = a note."""
+    from . import agent, db
+    t = " ".join((text or "").split())
+    if not t:
+        return _popup("remember", "Remember", ["Highlight what to remember, then try again."], color="grey")
+    if agent.SENSITIVE.search(t):
+        return _popup("remember", "Not saved", ["That looks like a password or an ID/card number, so I didn't keep it."],
+                      color="grey")
+    if len(t) <= 200:
+        db.add_note("profile", t)
+        msg = "Saved to your memories."
+    else:
+        db.add_note("note", t[:4000])
+        msg = "Saved as a note (too long for a memory)."
+    _popup("remember", "Remembered", [msg, f"“{t[:120]}”"], color="green")
+
+
+def run_action(kind, text):
+    """Run one action on text that's already been grabbed (plain hotkeys and the wheel both end here)."""
     if kind == "solve":
         return screen_solve()
     if kind == "watch":                       # Autopilot: read the window in front right now
         from . import watcher
         return watcher.read_now()
-    text = copy_selection()
     if kind == "person":                      # People: "who is this?" for the highlighted name
         from . import people
         return people.who_is(text)
     if kind == "research":
         window.open_app(f"{config.APP_URL}/research/new" + (f"?id={stash(text[:4000])}" if text else ""), (640, 520))
         return
+    if kind in FROM_TEXT:
+        return from_text(kind, text)
+    if kind == "chat":
+        return ask(text)
+    if kind == "remember":
+        return remember(text)
     qid = start_quick(kind, text)
     window.open_app(f"{config.APP_URL}/quick?id={qid}", (640, 620))
+
+
+def _on_hotkey(kind):
+    if kind in ("solve", "watch"):
+        return run_action(kind, "")
+    text = copy_selection()
+    if kind == "draft" and not text:          # nothing highlighted: read the email that's open
+        text = _window_text()
+    run_action(kind, text)
+
+
+# ---------------------------------------------------------------- Shortcut Wheel
+def wheel_items():
+    """The wheel's choices from settings "wheel_items": ["summarize", ...] or [{"id", "label", "icon"}, ...]
+    (2-12, clockwise from the top). Unknown ids are skipped; a bad list falls back to the default 8."""
+    raw = config.settings().get("wheel_items")
+    out = []
+    for x in raw if isinstance(raw, list) else []:
+        d = {"id": x} if isinstance(x, str) else x if isinstance(x, dict) else {}
+        a = ACTIONS.get(d.get("id"))
+        if a and not any(o["id"] == d["id"] for o in out):
+            out.append({"id": d["id"], "label": str(d.get("label") or a[0])[:16], "icon": str(d.get("icon") or a[1]),
+                        "color": a[2], "needs_text": a[3]})
+    if len(out) < 2:
+        out = [{"id": i, "label": ACTIONS[i][0], "icon": ACTIONS[i][1], "color": ACTIONS[i][2], "needs_text": ACTIONS[i][3]}
+               for i in DEFAULT_WHEEL]
+    return out[:12]
+
+
+def wheel_catalog():
+    """For a settings page: every action the wheel can hold, the current list and hotkey."""
+    return {"actions": [{"id": k, "label": v[0], "needs_text": v[3]} for k, v in ACTIONS.items()],
+            "items": [i["id"] for i in wheel_items()], "hotkey": config.settings().get("wheel_hotkey") or DEFAULT_WHEEL_KEY,
+            "active": STATE.get("wheel")}                      # the hotkey actually in use (None = none free)
+
+
+VK_NAMES = {"SPACE": 0x20, "TAB": 0x09, "`": 0xC0, "BACKQUOTE": 0xC0, "/": 0xBF, ";": 0xBA, ".": 0xBE, ",": 0xBC}
+
+
+def parse_hotkey(s):
+    """'Ctrl+Alt+Space' -> (modifier flags, virtual key), or None. Needs at least one of Ctrl/Alt/Win."""
+    mods, vk = 0, None
+    for p in [p.strip().upper() for p in str(s or "").split("+") if p.strip()]:
+        if p in ("CTRL", "CONTROL"):
+            mods |= MOD_CONTROL
+        elif p == "ALT":
+            mods |= MOD_ALT
+        elif p == "SHIFT":
+            mods |= 0x4
+        elif p in ("WIN", "WINDOWS"):
+            mods |= 0x8
+        elif len(p) == 1 and p.isalnum():
+            vk = ord(p)
+        elif re.fullmatch(r"F([1-9]|1\d|2[0-4])", p):
+            vk = 0x6F + int(p[1:])
+        elif p in VK_NAMES:
+            vk = VK_NAMES[p]
+        else:
+            return None
+    return (mods, vk) if vk and mods & (MOD_CONTROL | MOD_ALT | 0x8) else None
+
+
+def _title(hwnd):
+    n = user32.GetWindowTextLengthW(hwnd)
+    b = ctypes.create_unicode_buffer(n + 1)
+    user32.GetWindowTextW(hwnd, b, n + 1)
+    return b.value
+
+
+def _on_wheel(trigger_vk):
+    from . import wheel
+    items = wheel_items()
+    if MAIL_TITLE.search(_title(user32.GetForegroundWindow())):    # an email is open: Reply works with no selection
+        for it in items:
+            if it["id"] == "draft":
+                it["needs_text"] = False
+
+    def done(kind, text, _source):
+        try:
+            if kind == "draft" and not text:
+                text = _window_text()
+            run_action(kind, text)
+        except Exception as e:
+            config.log("wheel: action failed:", kind, type(e).__name__, e)
+    try:
+        size = config.settings().get("wheel_size", 1.25)          # 1.25 = the user's pick (Dec 2026)
+        wheel.run(items, grab=lambda: copy_selection(wait_keys=False), trigger_vk=trigger_vk, on_done=done,
+                  scale=size if isinstance(size, (int, float)) else 1.25)
+    except Exception as e:
+        config.log("wheel failed:", type(e).__name__, e)
+
+
+WHEEL_ID = 100
+WHEEL_FALLBACKS = [DEFAULT_WHEEL_KEY, "Alt+`", "Ctrl+Alt+Q"]     # Ctrl+Alt+Space is often taken (e.g. Claude's quick entry)
+
+
+def register_wheel(hid=WHEEL_ID):
+    """Register the wheel's hotkey on this thread: the "wheel_hotkey" setting, else the first free of
+    WHEEL_FALLBACKS. Returns (name, virtual key) or None."""
+    names = [config.settings().get("wheel_hotkey") or DEFAULT_WHEEL_KEY] + WHEEL_FALLBACKS
+    for name in dict.fromkeys(names):
+        hk = parse_hotkey(name)
+        if not hk:
+            config.log(f"hotkeys: wheel_hotkey {name!r} isn't a hotkey I can use")
+        elif user32.RegisterHotKey(None, hid, hk[0] | MOD_NOREPEAT, hk[1]):
+            return name, hk[1]
+        else:
+            config.log(f"hotkeys: {name} is taken by another program; trying the next one for the wheel")
+    return None
 
 
 def worker():
@@ -347,10 +650,18 @@ def worker():
             ok.append(chr(vk))
         else:
             config.log(f"hotkeys: Ctrl+Alt+{chr(vk)} is taken by another program")
-    STATE.update(status="on" if ok else "error", detail="Ctrl+Alt+" + "/".join(ok) if ok else "no hotkeys available")
+    detail = "Ctrl+Alt+" + "/".join(ok) if ok else ""
+    wh = register_wheel()
+    wheel_vk = wh[1] if wh else None
+    STATE["wheel"] = wh[0] if wh else None
+    if wh:
+        detail += f"; wheel {wh[0]}"
+    STATE.update(status="on" if detail else "error", detail=detail.strip("; ") or "no hotkeys available")
     config.log("hotkeys:", STATE["detail"])
     ids = {i: kind for i, kind in enumerate(KEYS.values(), start=1)}
     msg = wt.MSG()
     while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-        if msg.message == WM_HOTKEY and msg.wParam in ids:
+        if msg.message == WM_HOTKEY and msg.wParam == WHEEL_ID:
+            threading.Thread(target=_on_wheel, args=(wheel_vk,), daemon=True).start()
+        elif msg.message == WM_HOTKEY and msg.wParam in ids:
             threading.Thread(target=_on_hotkey, args=(ids[msg.wParam],), daemon=True).start()

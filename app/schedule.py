@@ -1,6 +1,6 @@
 """Things the Secretary does on its own while the app runs:
 - to-do reminders at the time the user picked (always sent, even in quiet hours)
-- calendar reminders 60 and 30 minutes before timed events
+- calendar reminders: one per event (meetings.py; this file only when meeting reminders are off)
 - 9 AM briefing and 9 PM wrap-up (if the PC was off at that time, sent when it starts, up to 3 hours late)
 Messages go to Telegram and into the chat. Quiet hours 11 PM - 8 AM: non-urgent messages wait until 8 AM."""
 import json
@@ -73,14 +73,17 @@ def todo_reminders():
 
 
 def event_reminders():
-    if not google.status()["connected"]:
+    """Fallback only: when meeting reminders (meetings.py) are off, ONE Telegram/chat reminder 30 minutes before each
+    timed event. When they're on, meetings.py sends the one reminder and this does nothing (no more 60 + 30 + 15)."""
+    from . import meetings, pings
+    if meetings.settings()["on"] or not google.status()["connected"]:
         return
     now = config.now()
     raw = []
     for cal in google.calendars():
         try:
             items = google.api("GET", f"{google.CAL}/calendars/{urllib.parse.quote(cal['id'])}/events",
-                               {"timeMin": now.isoformat(), "timeMax": (now + timedelta(minutes=65)).isoformat(),
+                               {"timeMin": now.isoformat(), "timeMax": (now + timedelta(minutes=35)).isoformat(),
                                 "singleEvents": "true", "orderBy": "startTime"}).get("items", [])
         except Exception as e:
             config.log("event reminders: calendar failed:", type(e).__name__)
@@ -92,13 +95,12 @@ def event_reminders():
             continue                                   # all-day events don't get minute reminders
         start = google._local(st)
         mins = (start - now).total_seconds() / 60
-        marks = [m for m in (60, 30) if 0 < mins <= m]
-        if not marks:
+        if not 0 < mins <= 30:
             continue
-        keys = [f"ev:{e['id']}:{st}:{m}" for m in marks]
-        if _sent(keys[-1]):                           # the closest mark already went out
+        key = f"ev:{e['id']}:{st}:30"
+        if _sent(key) or not pings.claim(e.get("summary", ""), "remind", start):
             continue
-        _mark(*keys)
+        _mark(key)
         line = f"⏰ In {round(mins)} min: {e.get('summary', '(no title)')} at {start.strftime('%I:%M %p').lstrip('0')}"
         if e.get("location"):
             line += f"\n📍 {e['location']}"

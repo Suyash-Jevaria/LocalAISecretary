@@ -63,11 +63,33 @@ def facts(pid, limit=200):
     return db.q("SELECT id, text, source, ts FROM person_facts WHERE person=? ORDER BY id DESC LIMIT ?", (pid, limit))
 
 
+def _is_me(name, email=""):
+    """The user themself (identity.py): never saved as a Person and never asked about."""
+    try:
+        from . import identity
+    except ImportError:
+        return False
+    try:
+        return identity.is_me(name) or any(identity.is_me(e) for e in re.findall(r"[\w.+'-]+@[\w.-]+", str(email or "")))
+    except Exception as e:
+        config.log("people: identity check skipped:", type(e).__name__)
+        return False
+
+
+def _me_hint():
+    try:
+        from . import identity
+        names = sorted(identity.my_names(), key=len, reverse=True)[:3]
+    except Exception:
+        names = []
+    return f" The user is {' / '.join(n.title() for n in names)}: never list them." if names else ""
+
+
 # ---------------------------------------------------------------- understanding a note (Qwen4)
 def extract(text):
     from . import llm
     prompt = f"""The user wrote this note about people they met (or it's text from a business card or contact card).
-Today is {_now().strftime('%a %b %d %Y')}. Pull out every person other than the user.
+Today is {_now().strftime('%a %b %d %Y')}. Pull out every person other than the user.{_me_hint()}
 Answer compact JSON only, leaving out fields you don't know:
 {{"people": [{{"name": "full name as written", "org": "company/club", "role": "", "school": "", "met_where": "event or place",
  "met_when": "YYYY-MM-DD", "location": "city", "interests": ["..."], "family": "", "phone": "", "email": "", "instagram": "",
@@ -180,6 +202,8 @@ def add_text(text, source="chat", photo=""):
     """Understand a note and save the people in it. Returns [{"name", "status": saved|asked, "id"?}]."""
     results = []
     for ext in extract(text):
+        if _is_me(ext["name"], ext.get("email")):
+            continue
         cands = [c for c in candidates(ext["name"])]
         if cands:
             pend = db.run("INSERT INTO people_pending(data, candidates, source, ts) VALUES(?,?,?,?)",
@@ -244,7 +268,7 @@ def import_vcf(data):
             elif v and k in ("TEL", "EMAIL", "URL"):
                 f[k] += ", " + v
         name = f.get("FN") or " ".join(x for x in reversed((f.get("N") or "").split(";")[:2]) if x).strip()
-        if not name:
+        if not name or _is_me(name, f.get("EMAIL")):          # the user's own card ("My Card") is not a contact
             continue
         ext = {"name": name[:80], "org": (f.get("ORG") or "").strip(";"), "role": f.get("TITLE", ""),
                "phone": f.get("TEL", ""), "email": f.get("EMAIL", ""), "facts": [f["NOTE"][:300]] if f.get("NOTE") else [],
@@ -428,7 +452,8 @@ def act(action, where="app"):
 def spot(it, item):
     """Autopilot saw someone new on screen: ask before saving anything."""
     name = str(it.get("title") or it.get("with") or "").strip()[:80]
-    if not name or candidates(name) and any(c["name"].lower() == name.lower() for c in candidates(name)):
+    if not name or _is_me(name, it.get("email") or it.get("with")) \
+            or candidates(name) and any(c["name"].lower() == name.lower() for c in candidates(name)):
         return
     text = (f"{name}. Seen in {item.get('app', '').replace('.exe', '')}: {it.get('quote') or ''}\n"
             + item.get("snippet", "")[-1500:])
@@ -616,6 +641,16 @@ def _once(key):
     return True
 
 
+def _ping(fn, title, kind, when):
+    """pings.claim / pings.should_ping; if the ping center is missing or fails, ping as before."""
+    try:
+        from . import pings
+        return bool(getattr(pings, fn)(title, kind, when))
+    except Exception as e:
+        config.log("people: ping center skipped:", type(e).__name__)
+        return True
+
+
 def tick():
     now = _now()
     today = now.strftime("%Y-%m-%d")
@@ -669,14 +704,17 @@ def tick():
     except Exception as e:
         config.log("people: events read failed:", type(e).__name__)
         evs = []
+    # One event = one reminder: the ping center (pings.py) decides; meetings.py's card already says who's coming.
     for ev in evs:
-        if now.hour >= 7 and ev["start"] > now and _once(f"pbrief_am_{ev['id']}_{today}"):
+        if now.hour >= 7 and ev["start"] > now and _once(f"pbrief_am_{ev['id']}_{today}") \
+                and _ping("claim", ev["title"], "brief_am", ev["start"]):
             _brief_event(ev, "am")
-        if timedelta(minutes=0) < ev["start"] - now <= timedelta(minutes=65) and _once(f"pbrief_1h_{ev['id']}_{today}"):
+        if timedelta(minutes=0) < ev["start"] - now <= timedelta(minutes=65) and _once(f"pbrief_1h_{ev['id']}_{today}") \
+                and _ping("should_ping", ev["title"], "brief_1h", ev["start"]):
             _brief_event(ev, "1h")
         ended = now - ev["end"]
         if timedelta(minutes=10) <= ended <= timedelta(minutes=90) and (SOCIAL.search(ev["title"]) or len(ev["who"]) >= 2) \
-                and _once(f"pcheck_{ev['id']}_{today}"):
+                and _once(f"pcheck_{ev['id']}_{today}") and _ping("claim", ev["title"], "after", ev["start"]):
             _say(f"chk{ev['id']}", f"How did {ev['title']} go?",
                  ["Meet anyone? Tell me who and what you talked about (reply here or in Chat), and I'll remember them."],
                  [{"label": "Tell me in Chat", "action": "ppl:chat:0", "main": True}], label="PEOPLE · CHECK-IN")

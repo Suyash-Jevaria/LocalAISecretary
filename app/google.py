@@ -308,7 +308,11 @@ def calendars():
 
 def _local(dt_str):
     d = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
-    return d.astimezone(config.now().tzinfo)
+    try:
+        from . import tz                          # DST-correct for the event's own date (fixed offset was 1 h off)
+        return d.astimezone(tz.home_tz())
+    except Exception:
+        return d.astimezone(config.now().tzinfo)
 
 
 def _fmt(d):
@@ -373,7 +377,10 @@ def busy(start, end):
             if s.get("dateTime"):
                 timed.append((_local(s["dateTime"]), _local(en.get("dateTime") or s["dateTime"]), e.get("summary", "")))
             elif s.get("date"):
-                all_day.append((s["date"], e.get("summary", "")))
+                d0 = datetime.fromisoformat(s["date"])     # multi-day (a week of "Vacation"): every day, end excluded
+                d1 = datetime.fromisoformat(en["date"]) if en.get("date") else d0 + timedelta(days=1)
+                for i in range(max(1, min(60, (d1 - d0).days))):
+                    all_day.append(((d0 + timedelta(days=i)).strftime("%Y-%m-%d"), e.get("summary", "")))
     timed.sort()
     return timed, all_day
 

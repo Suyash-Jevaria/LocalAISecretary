@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import config, db
+from . import config, db, tz
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 RULES = {
@@ -24,14 +24,17 @@ RULES = {
         r"|\bwhat time (works|is good|is best)\b|\bwhen works\b|\bwhen'?s good\b|\blet'?s (meet|hang|call|grab|get|talk|catch up)\b"
         r"|\b(can|could|should) we (meet|talk|call|hop on|catch up|grab)\b|\bwanna (meet|hang|call|grab)\b"
         r"|\bfree (this|next|tomorrow|tonight|on|at|mon|tue|wed|thu|fri|sat|sun)|\b(re)?schedule\b|\bavailability\b"
-        r"|\bdoes .{1,20} work for (you|u)\b|\bwhat day works\b", re.I),
+        r"|\bdoes .{1,20} work for (you|u)\b|\bwhat day works\b"
+        r"|\bworks? (best )?for (me|you|u)\b|\bworks on my end\b|\b(i'?m|i am) (free|available|around)\b"
+        r"|\bwould .{1,40} work\b|\bcould we (do|have|set up|chat|connect|talk|meet)\b|\bany ?time (next|this|between|after|before)\b"
+        r"|\b(love|like|happy|keen) to (connect|chat|grab|meet|catch up|hop on)\b|\bsometime (next|this)\b", re.I),
     "when": re.compile(
         r"\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day)?\b|\btomorrow\b|\btonight\b|\bnext week\b|\bthis (week|weekend)\b"
         r"|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2}/\d{1,2}\b"
         r"|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}\b", re.I),
     "thing": re.compile(
         r"\b(due|deadline|exam|quiz|midterm|final|test|submit|submission|interview|appointment|meeting|reservation|flight"
-        r"|rsvp|class|lecture|shift|party|event|webinar)\b|zoom\.us/|meet\.google\.com/|teams\.microsoft\.com/", re.I),
+        r"|rsvp|class|lecture|shift|party|event|webinar|coffee|chat|call|intro|catch up|video)\b|\b\d+[- ]?min\b|zoom\.us/|meet\.google\.com/|teams\.microsoft\.com/", re.I),
     "promise": re.compile(
         r"\bi'?ll (send|do|get|bring|call|text|email|finish|check|look|pay|book|submit)\b|\bi will\b"
         r"|\b(can|could) (you|u) (send|bring|get|do|check|look|review|call|text|email|book)\b"
@@ -129,8 +132,9 @@ def _dates():
 
 READ_RULES = """You help the user stay on top of plans. You get text read from the user's screen (OCR, may be messy).
 Find ONLY things that matter to the user personally:
-- "schedule_request": someone asks to find a time to meet/call/hang out with the user, or the user asks someone (not
-  when a time is already agreed)
+- "schedule_request": someone ELSE asks the user to find a time to meet/call/chat/have coffee, and the user must pick
+  a time (not when a time is already agreed; not the user's own message offering times; "with" = that person, never
+  the user)
 - "event": a specific meeting, class, appointment, plan or party with a date (and time if given), including a time that
   was just agreed in a chat
 - "deadline": something due / an exam or quiz / a submission with a date
@@ -141,11 +145,14 @@ Only count things addressed to or written by the user: their messages, emails, i
 Ignore ads, news, articles, documentation, READMEs, example or demo text, screenshots shown inside web pages, event
 listings, web pages about other people, menus, code, the user's own calendar or to-do lists, and anything in the past.
 When unsure whether something is really for the user, leave it out. If nothing matters, return {"items": []}.
+Dates: "this Friday" = the next Friday within 7 days; "early next week" = next Mon-Tue; "next week" = next Mon-Fri.
+If they give several ranges ("Tue 2-4pm or Thu 10-12"), list each one in "windows", in their own clock.
 Answer compact JSON only. Leave out any field that's empty or unknown:
 {"items": [{"kind": "schedule_request|event|deadline|task|person", "title": "short, e.g. Coffee with Sam", "with": "person",
  "date": "YYYY-MM-DD", "time": "HH:MM", "duration_min": 60, "earliest_date": "YYYY-MM-DD", "latest_date": "YYYY-MM-DD",
- "earliest_time": "HH:MM (after 6pm = 18:00)", "latest_time": "HH:MM (before noon = 12:00)", "sure": false only if
- guessing, "quote": "the exact words, max 80 chars"}]}"""
+ "earliest_time": "HH:MM (after 6pm = 18:00)", "latest_time": "HH:MM (before noon = 12:00)", "tz": "time zone
+ written with the time or where they say they are, e.g. EST, Central or London", "windows": [{"date": "YYYY-MM-DD",
+ "from": "HH:MM", "to": "HH:MM"}], "sure": false only if guessing, "quote": "the exact words, max 80 chars"}]}"""
 
 
 def read_snippet(item):
@@ -197,44 +204,106 @@ def _save(it, item, extra=None):
                    json.dumps(details, ensure_ascii=False), key, "new"))
 
 
-def _when(it):
-    try:
-        d = datetime.strptime(it["date"], "%Y-%m-%d")
-    except (ValueError, TypeError, KeyError):
-        return None, False
-    if it.get("time"):
-        try:
-            h, m = map(int, it["time"].split(":")[:2])
-            return d.replace(hour=h, minute=m).astimezone(), False
-        except ValueError:
-            pass
-    return d.astimezone(), True
+GENERIC = re.compile(r"^\s*(a |an |the )?(meeting|call|chat|coffee( chat)?|intro( call)?|catch[- ]?up( call)?|video call|"
+                     r"meet(up)?|sync|schedule request|find a time)\s*$", re.I)
 
 
-def _on_calendar(title, start):
-    """True if something with a similar title is already on the calendar that day."""
-    from . import google
-    if not google.status()["connected"]:
+def _titled(it):
+    """"Call" -> "Call with Dana Okafor": cards always say who it's with."""
+    t, who = str(it.get("title") or "").strip(), str(it.get("with") or "").strip()
+    if not who:
+        return t or "Find a time"
+    if who.split()[0].lower() in t.lower():
+        return t
+    base = re.sub(r"\s+(with|w/)\s*$", "", t) if t and (GENERIC.match(t) or len(t.split()) <= 3) else "Chat"
+    return f"{base} with {who}"
+
+
+def _own(it, item):
+    """True when the quoted words are the user's own message (the line above the quote is the user's name)."""
+    q = str(it.get("quote") or "").strip()[:40].lower()
+    lines = [ln.strip() for ln in str(item.get("snippet") or "").splitlines()]
+    from . import planner
+    for i, ln in enumerate(lines):
+        if q and q[:25] in ln.lower():
+            for back in range(i - 1, max(-1, i - 4), -1):  # nearest "Name  9:58 AM" header above it
+                m = re.match(r"^(.+?)\s{1,}\d{1,2}:\d{2}\s*(am|pm)?$", lines[back], re.I)
+                if m:
+                    return planner.is_me(m.group(1).strip())
+            return False
+    return False
+
+
+def _asked_before(it, days=7):
+    """A schedule request from the same person in the last week, still open: don't make a second card."""
+    from . import pings
+    who = pings.words(it.get("with") or "")[0]
+    if not who:
         return False
-    day0 = start.replace(hour=0, minute=0, second=0, microsecond=0)
-    timed, all_day = google.busy(day0, day0 + timedelta(days=1))
-    words = {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2}
-    for t in [x[2] for x in timed] + [x[1] for x in all_day]:
-        if words and len(words & set(re.findall(r"[a-z0-9]+", t.lower()))) >= max(1, len(words) // 2):
+    since = (config.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+    for r in db.q("SELECT details FROM findings WHERE kind='schedule_request' AND ts>=? AND status IN ('new','suggested')",
+                  (since,)):
+        try:
+            d = json.loads(r["details"] or "{}")
+        except ValueError:
+            continue
+        old = pings.words(d.get("with") or "")[0]
+        if d.get("held") is None and old and (old <= who or who <= old):   # "Priya" ~ "Priya Raman", not "Sam Lee" ~ "Lee Park"
             return True
     return False
 
 
+def _when(it, item=None):
+    """(start in the user's zone, all_day, other zone or None). "3pm EST" / "10am London" are converted (DST-correct)."""
+    z = tz.parse_tz(it.get("tz")) if it.get("tz") else None
+    if not z and it.get("time"):
+        z = tz.zone_in(it.get("quote") or "") or (tz.zone_in((item or {}).get("snippet") or "")
+                                                       if len(set(m.lower() for m in _ZONE_WORDS.findall((item or {}).get("snippet") or ""))) == 1 else None)
+    start, other, all_day = tz.local_from(it.get("date"), it.get("time"), z)
+    return start, all_day, other
+
+
+_ZONE_WORDS = re.compile(r"\b(?:[ECMP][SD]?T|GMT[+-]?\d*|UTC[+-]?\d*|BST|CET|CEST|IST|JST|AEST|AEDT|London|Paris|Berlin"
+                         r"|Eastern|Pacific|Central|Mountain)\b")
+
+
+def _already(it, start):
+    """The same-thing check: is this find already in the Inbox (last 14 days, dismissed ones too) or on the calendar,
+    maybe worded differently? Cheap word + date match; only borderline cases ask Qwen4 once.
+    Returns "same", "new" or "unsure"."""
+    from . import google, pings, planner
+    cands = pings.recent_findings(14)
+    if start:
+        try:
+            if google.status()["connected"]:
+                cands += planner.calendar_around(start)
+        except Exception as e:
+            config.log("autopilot: calendar check skipped:", type(e).__name__)
+    verdict, match = pings.same_thing(it["title"], start or it.get("date"), cands, ask_ai=it["kind"] != "task")
+    if verdict != "new":
+        config.log(f"autopilot: {verdict} as an earlier {match[2] if match else 'item'}; {it['kind']} skipped"
+                   if verdict == "same" else f"autopilot: maybe a repeat; {it['kind']} kept quiet")
+    return verdict
+
+
 def handle(it, item):
-    from . import google, inbox
+    from . import google, inbox, planner
     sure = it.get("sure", True) is not False
     tag = "" if sure else "Not sure: "
+    if it.get("with") and planner.is_me(it["with"]):      # never "a meeting with yourself"
+        it["title"] = re.sub(r"\s+(with|w/)\s+" + re.escape(str(it["with"])) + r".*$", "", it["title"], flags=re.I) or it["title"]
+        it.pop("with", None)
     if it["kind"] == "person":                   # People: only ASK ("Save Jordan to People?")
         from . import people
         people.spot(it, item)
         return
     if it["kind"] == "schedule_request":
         if not google.status()["connected"]:
+            return
+        if not it.get("with") or _own(it, item):           # the user's own message offering times: no card
+            return
+        it["title"] = _titled(it)
+        if _asked_before(it):                             # a reworded follow-up from the same person: no 2nd card
             return
         fid = _save(it, item)
         if not fid:
@@ -256,32 +325,42 @@ def handle(it, item):
             return
         db.run("UPDATE findings SET details=?, status='suggested' WHERE id=?",
                (json.dumps({**it, "app": item["app"], "window": item["title"][:200], **plan}, ensure_ascii=False), fid))
-        inbox.announce(fid, _take_pkey(item), tg=False)       # times show at once...
-        try:                                                  # ...then Qwen4 makes the reply sound natural
-            reply = planner.polish_reply(it, plan)
-            db.run("UPDATE findings SET details=json_set(details, '$.reply', ?) WHERE id=?", (reply, fid))
-            inbox.popup(fid)
+        if not sure:                                          # Qwen4 is guessing: Inbox only, no popup
+            _take_pkey(item)
+            STATE["found"] += 1
+            return
+        inbox.announce(fid, _take_pkey(item), tg=False)       # the code's picks show at once...
+        try:                                                  # ...then Qwen4 chooses the best times, says why, writes the reply
+            better = planner.choose(it, plan)                 # (one call, the same one that used to only polish the reply)
+            cur = json.loads((db.q("SELECT details FROM findings WHERE id=?", (fid,), one=True) or {}).get("details") or "{}")
+            if cur.get("held") is None and db.q("SELECT 1 FROM findings WHERE id=? AND status='suggested'", (fid,)):
+                for k in ("times", "why", "why_by", "reply"):  # not if the user already picked a time or said no
+                    cur[k] = better.get(k, cur.get(k))
+                if cur.get("why_by") != "qwen":
+                    cur["why_by"] = "code_only"               # Qwen4 had no usable answer: the quick picks stay
+                db.run("UPDATE findings SET details=? WHERE id=?", (json.dumps(cur, ensure_ascii=False), fid))
+                inbox.popup(fid)
         except Exception as e:
+            db.run("UPDATE findings SET details=json_set(details, '$.why_by', 'code_only') WHERE id=? "
+                   "AND json_extract(details, '$.why_by')='code'", (fid,))
             if type(e).__name__ == "Preempted":
                 pass
             config.log("autopilot: reply polish skipped:", type(e).__name__)
         inbox.announce_telegram(fid)
         STATE["found"] += 1
         return
-    start, all_day = _when(it)
+    start, all_day, other = _when(it, item)
+    if it["kind"] in ("event", "deadline", "task") and not item.get("force_new"):
+        if start and start < config.now() - timedelta(hours=1):
+            return
+        verdict = _already(it, start)
+        if verdict == "same":
+            return
+        if verdict == "unsure":
+            sure = False                                  # maybe a repeat: Inbox only, no ping
+    if other:
+        it["tz"] = tz.zone_label(other)
     if it["kind"] in ("event", "deadline") and start:
-        if start < config.now() - timedelta(hours=1):
-            return
-        for attempt in range(4):                 # Google can time out for a moment: try again
-            try:
-                already = _on_calendar(it["title"], start)
-                break
-            except Exception:
-                if attempt == 3:
-                    raise
-                time.sleep(8)
-        if already:
-            return
         fid = _save(it, item)
         if not fid:
             return
@@ -289,14 +368,16 @@ def handle(it, item):
         end = None if all_day else start + timedelta(minutes=dur if it["kind"] == "event" else 30)
         title = it["title"] if it["kind"] == "event" else f"Due: {it['title']}" if not it["title"].lower().startswith("due") \
             else it["title"]
-        when = start.strftime("%a %b %d") if all_day else google._fmt(start)
+        when = start.strftime("%a %b %d").replace(" 0", " ") + ("" if all_day else ", " + tz.both_times(start, other))
         desc = f"Added by Secretary Autopilot from {item['app']}: \"{(it.get('quote') or '')[:200]}\""
+        if other and not all_day:
+            desc += f"\nTime given as {start.astimezone(other).strftime('%I:%M %p').lstrip('0')} {tz.zone_label(other)}."
         args = {"title": title, "start": start.isoformat(), "end": end.isoformat() if end else None, "all_day": all_day,
                 "location": "", "description": desc}
         row = db.add_action("calendar_add", args, f"{tag}Add event: {title}",
                             f"{when}\nSeen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
         db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
-        _announce(fid, item, sure)
+        _announce(fid, item, sure, it, start)
         STATE["found"] += 1
         return
     if it["kind"] in ("task", "deadline"):
@@ -312,15 +393,24 @@ def handle(it, item):
                             (f"Due {args['due']}\n" if args.get("due") else "")
                             + f"Seen in {item['app'].replace('.exe', '')}: \"{(it.get('quote') or '')[:160]}\"")
         db.run("UPDATE findings SET status='asked', details=json_set(details, '$.action', ?) WHERE id=?", (row["id"], fid))
-        _announce(fid, item, sure)
+        _announce(fid, item, sure, it, start)
         STATE["found"] += 1
 
 
-def _announce(fid, item, sure):
-    """Sure finds pop up (and go to Telegram). "Not sure" ones wait quietly in the Inbox: no ping."""
-    from . import inbox, notify
+FAR_OFF = timedelta(days=2)
+
+
+def _announce(fid, item, sure, it=None, start=None):
+    """Sure, soon finds pop up (and go to Telegram). These wait quietly in the Inbox instead (no ping): "not sure" or
+    maybe-a-repeat ones, things more than ~2 days away, and finds from an app whose cards the user keeps dismissing.
+    Ctrl+Alt+W always shows its result."""
+    from . import inbox, notify, pings
     key = _take_pkey(item)
-    if sure or item.get("force"):
+    far = start is not None and start - config.now() > FAR_OFF
+    loud = item.get("force") or (sure and not far and not pings.quiet(item.get("app")))
+    if loud and it is not None and not item.get("force"):
+        loud = pings.claim(it["title"], "find", start or it.get("date"))     # shared ping log: once per thing
+    if loud:
         inbox.announce(fid, key)
     elif key:
         notify.close_popup(key)
@@ -405,6 +495,8 @@ def hold(fid, i, where):
     if ok:
         d["held"] = int(i)
         db.run("UPDATE findings SET details=?, status='held' WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+        from . import pings
+        pings.learn(d.get("app"), "yes")
         from . import habits
         habits.log_feedback("hold", r["id"], {"kind": r["kind"], "title": r["title"], "took": t["label"],
                                               "offered": [x["label"] for x in times]})
@@ -415,8 +507,9 @@ def on_decided(aid, decision):
     """An Approve / Cancel on a card Autopilot made: remember it for habit learning."""
     r = db.q("SELECT id, kind, title, details FROM findings WHERE json_extract(details, '$.action')=?", (int(aid),), one=True)
     if r:
-        from . import habits
+        from . import habits, pings
         d = json.loads(r["details"] or "{}")
+        pings.learn(d.get("app"), "yes" if decision == "approve" else "no")
         habits.log_feedback("approve" if decision == "approve" else "cancel", r["id"],
                             {"kind": r["kind"], "title": r["title"], "date": d.get("date"), "time": d.get("time"),
                              "seen_in": d.get("app")})
@@ -437,6 +530,9 @@ def dismiss(fid):
                 from . import telegram
                 telegram.decide(aid, "cancel", "app")
         db.run("UPDATE findings SET status='dismissed' WHERE id=?", (int(fid),))
+        if not aid:                                       # (with an action, on_decided above already counted it)
+            from . import pings
+            pings.learn(d.get("app"), "no")
 
 
 def recent(limit=20):

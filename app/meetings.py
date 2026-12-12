@@ -1,8 +1,9 @@
-"""Stage 5, Meeting prep. Read-only (never changes the calendar or email).
-- Prep brief 15 minutes before a meeting: who's coming (from People), recent emails with them or about it, related
-  to-dos and notes, and the join link. Popup + Telegram.
-- Leave-by reminder for in-person events: travel time (a setting, default 20 min) + 10 min before.
-- Join reminder 2 minutes before an online meeting, with a Join button that opens the link.
+"""Stage 5, Meeting reminders. Read-only (never changes the calendar or email).
+ONE reminder per event (popup + Telegram), through the ping center so nothing else pings about it again:
+- 15 minutes before (prep time setting); in-person events: travel time (default 20 min) + 10 min before, with
+  "leave by".
+- On the same card: who's coming (from People), recent emails with them or about it, related to-dos and notes, and
+  Join (online) / Directions (in person) buttons.
 Colour: blue (calendar)."""
 import os
 import re
@@ -88,46 +89,64 @@ def _say(key, title, lines, buttons, label, telegram=True):
                     + "".join(f"\n{b['label']}: {b['url']}" for b in buttons if b.get("url")))
 
 
-def prep(ev, mins):
+def _t(d):
+    return d.strftime("%I:%M %p").lstrip("0")
+
+
+def lead_min(ev, s=None):
+    """How long before an event its ONE reminder comes: travel time + 10 min for in-person events, else the prep
+    time (15 min by default)."""
+    s = s or settings()
+    return max(int(s["prep_min"]), int(s["travel_min"]) + 10) if in_person(ev) else int(s["prep_min"])
+
+
+def remind(ev, mins, s=None):
+    """The one reminder for an event: start time, leave-by (in person), who's coming, recent emails, notes, and the
+    Join / Directions buttons. Replaces the old prep + leave-by + join-now + 60/30-minute pings."""
+    s = s or settings()
     who, mails, notes = related(ev)
     link = join_link(ev)
-    lines = [f"Starts {ev['start'].strftime('%I:%M %p').lstrip('0')}" + (f" · {ev['where'][:60]}" if ev.get("where") and not link else "")]
+    first = f"Starts {_t(ev['start'])}"
+    if in_person(ev):
+        leave = ev["start"] - timedelta(minutes=int(s["travel_min"]))
+        first += f" · {ev['where'][:50]} · leave by {_t(leave)} ({s['travel_min']} min travel)"
+    elif ev.get("where") and not link:
+        first += f" · {ev['where'][:60]}"
+    lines = [first]
     if who:
         lines.append("Who: " + " | ".join(who))
     elif ev.get("who"):
         lines.append("Who: " + ", ".join(n or a for n, a in ev["who"][:5]))
-    if mails:
-        lines.append("Recent emails: " + " | ".join(mails))
-    if notes:
-        lines.append("Your notes/to-dos: " + " | ".join(notes))
-    b = [{"label": "Join", "action": f"meet:join:{ev['id']}", "main": True, "url": link}] if link else []
-    _say(f"meet-{ev['id']}", f"In {mins} min: {ev['title']}", lines, b, "MEETING PREP")
+    extra = ([("Recent emails: " + " | ".join(mails))] if mails else []) + ([("Your notes: " + " | ".join(notes))] if notes else [])
+    if extra:
+        lines.append(" · ".join(extra))
+    b = []
+    if link:
+        b.append({"label": "Join", "action": f"meet:join:{ev['id']}", "main": True, "url": link})
+    if in_person(ev):
+        b.append({"label": "Directions", "action": f"meet:map:{ev['id']}", "main": not link})
+    title = (f"Leave by {_t(ev['start'] - timedelta(minutes=int(s['travel_min'])))}: {ev['title']}" if in_person(ev)
+             else f"In {mins} min: {ev['title']}")
+    _say(f"meet-{ev['id']}", title, lines, b, "MEETING")
+
+
+def prep(ev, mins):                     # old name, kept for anything that still calls it
+    remind(ev, mins)
 
 
 def tick():
-    from . import people
+    from . import people, pings
     s = settings()
     if not s["on"]:
         return
     now = _now()
     for ev in people._events_today():
         mins = (ev["start"] - now).total_seconds() / 60
-        if mins < -5 or mins > 120:
+        if mins <= 0 or mins > 120:
             continue
-        key = f"{ev['id']}_{ev['start']:%Y%m%d%H%M}"
-        worth = ev.get("who") or join_link(ev) or ev.get("where") or len(ev.get("desc") or "") > 40
-        if worth and 0 < mins <= s["prep_min"] and not (join_link(ev) and mins <= 3) and _once("meet_prep_" + key):
-            prep(ev, round(mins))
-        if in_person(ev) and 0 < mins <= s["travel_min"] + 10 and _once("meet_leave_" + key):
-            leave = ev["start"] - timedelta(minutes=s["travel_min"])
-            _say(f"meet-leave-{ev['id']}", f"Leave by {leave.strftime('%I:%M %p').lstrip('0')} for {ev['title']}",
-                 [f"{ev['where'][:80]} · starts {ev['start'].strftime('%I:%M %p').lstrip('0')}",
-                  f"(Using {s['travel_min']} min travel time. Change it on the Track page.)"],
-                 [{"label": "Directions", "action": f"meet:map:{ev['id']}", "main": True}], "LEAVE SOON")
-        link = join_link(ev)
-        if link and 0 < mins <= 2.5 and _once("meet_join_" + key):
-            _say(f"meet-join-{ev['id']}", f"Join now: {ev['title']}", [f"Starts {ev['start'].strftime('%I:%M %p').lstrip('0')}"],
-                 [{"label": "Join", "action": f"meet:join:{ev['id']}", "main": True, "url": link}], "JOIN", telegram=False)
+        if mins <= lead_min(ev, s) and _once(f"meet_one_{ev['id']}_{ev['start']:%Y%m%d%H%M}") \
+                and pings.claim(ev["title"], "remind", ev["start"]):
+            remind(ev, max(1, round(mins)), s)
 
 
 def act(action, where="app"):

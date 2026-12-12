@@ -105,7 +105,7 @@ def deadline_radar(now):
     # nobody mentioned in the last 4 hours (the ping center keeps track across briefing, radar and Canvas).
     briefed = db.kv_get("checkin_morning") == now.date().isoformat()
     if now.hour >= 8 and (briefed or now.hour >= 12) and soon and not db.kv_get("trk_radar_" + day):
-        new = [x for x in soon if not pings.recently_told(x["title"])][:6]
+        new = [x for x in soon if pings.should_ping(x["title"], "deadline")][:6]
         if new and _once("trk_radar_" + day):
             _say("trk-radar", f"{len(new)} deadline{'s' if len(new) > 1 else ''} in the next 3 days",
                  [f"{x['left'].upper()}: {x['title'].replace('Due: ', '')} ({x['from']})" for x in new],
@@ -114,7 +114,7 @@ def deadline_radar(now):
         elif not new:
             _once("trk_radar_" + day)                  # everything was already mentioned today: no summary
     for x in items:                                    # the day before (afternoon), once per deadline
-        if x.get("left") != "tomorrow" or now.hour < 16 or pings.recently_told(x["title"]):
+        if x.get("left") != "tomorrow" or now.hour < 16 or not pings.should_ping(x["title"], "deadline"):
             continue
         if _once("trk_due1_" + re.sub(r"\W", "", x["title"])[:40] + day):
             _say("trk-due1", f"Due tomorrow: {x['title'].replace('Due: ', '')}", [f"{x['when']} · {x['from']}"],

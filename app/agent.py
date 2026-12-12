@@ -78,8 +78,20 @@ def context_block():
               "\nCanvas: NOT connected (the user presses Connect Canvas in the window).")
     links += ("\nImages: you can't draw pictures yourself. If the user wants one, tell them to switch on Image maker "
               "in the window (it pauses you while it draws; switching it off brings you back).")
-    return (f"WHAT YOU KNOW ABOUT THE USER (#ids are for the notes tool):\n{profile_text()}\n\n"
+    who = _who_block()
+    return (f"{who}WHAT YOU KNOW ABOUT THE USER (#ids are for the notes tool):\n{profile_text()}\n\n"
             f"CALENDAR DATES: {dates}\n{links}")
+
+
+def _who_block():
+    """Who the user is (identity.py: cached, no AI call, so the 8 s prompt watcher stays cheap)."""
+    try:
+        from . import identity
+        s = identity.summary()
+    except Exception as e:
+        config.log("identity summary skipped:", type(e).__name__)
+        s = ""
+    return f"WHO THE USER IS:\n{s}\n\n" if s else ""
 
 
 def stamp(dt):

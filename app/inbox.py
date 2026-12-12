@@ -7,6 +7,7 @@ Buttons ("actions"):
   approve:<finding>   add the event / deadline / to-do it found (locked path: telegram.decide -> tools.execute)
   no:<finding>        not now (cancels the waiting approval)
   copy:<finding>      copy the suggested reply
+  why:<finding>       one short reason per suggested time (read-only; shown only when pressed)
   up:<finding> / down:<finding>   good / bad times (habit learning)
   open                open the Inbox
 Nothing touches the calendar or to-dos except hold and approve."""
@@ -50,7 +51,10 @@ def card(r):
         else:
             c["text"] = "Free times that fit your habits. Pick one to put it on your calendar:"
             c["buttons"] = [{"label": t["short"], "action": f"hold:{fid}:{i}", "main": True} for i, t in enumerate(times)]
-            c["buttons"] += [{"label": "Copy reply", "action": f"copy:{fid}"}, {"label": "Not now", "action": f"no:{fid}"}]
+            c["buttons"] += [{"label": "Copy reply", "action": f"copy:{fid}"}]
+            if d.get("why"):                                   # reasons stay hidden until this is pressed
+                c["buttons"] += [{"label": "Why?", "action": f"why:{fid}"}]
+            c["buttons"] += [{"label": "Not now", "action": f"no:{fid}"}]
         c["thumb"] = d.get("thumb")
     else:
         what = (a or {}).get("details", "").split("\n")[0] if a else ""
@@ -175,7 +179,7 @@ def do(action, where):
     if (action or "").startswith("mail:"):          # Email buttons (open / done / thumbs / tidy-up). Never sends.
         from . import mail
         return mail.act(action, where)
-    m = re.fullmatch(r"(hold):(\d+):(\d)|(approve|no|copy|up|down):(\d+)|(open)", action or "")
+    m = re.fullmatch(r"(hold):(\d+):(\d)|(approve|no|copy|up|down|why):(\d+)|(open)", action or "")
     if not m:
         return False, "Unknown button."
     if m.group(6):                       # open the Secretary (or bring it to the front) with the Inbox showing
@@ -201,6 +205,8 @@ def do(action, where):
         elif verb == "no":
             spotter.dismiss(fid)
             ok, text = True, "Skipped."
+        elif verb == "why":                             # read-only: one short reason per offered time
+            return True, why_text(r)
         elif verb == "copy":
             from . import hotkeys
             hotkeys._set_clip(r["details"].get("reply") or "")
@@ -220,6 +226,20 @@ def do(action, where):
         from . import notify
         notify.close_popup(r["details"].get("pkey") or f"f{fid}")
     return ok, text
+
+
+def why_text(r):
+    """"Tue 3pm: Inside Sam's 2pm–4pm window; before your 5pm class" (one line per offered time)."""
+    d = r["details"]
+    times, why = d.get("times") or [], d.get("why") or []
+    lines = [f"{t.get('short') or t.get('label')}: {w}" for t, w in zip(times, why) if w]
+    if not lines:
+        return "No reasons saved for these times."
+    if d.get("why_by") == "code":                          # Qwen4 is still choosing: these are the quick code reasons
+        lines.append("(quick reasons; Qwen4 is still choosing)")
+    elif d.get("why_by") == "code_only":                   # Qwen4 couldn't answer this time
+        lines.append("(quick reasons)")
+    return "\n".join(lines)
 
 
 def from_notification(link):
