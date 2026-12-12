@@ -61,8 +61,9 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 - **Coffee chats and intro calls.** It catches LinkedIn-style asks like "quick intro call", "Tue 2-4pm works best for me" or "sometime next week?". It only offers times inside their ranges, skips days you're out of office or on vacation (every day of a multi-day trip), and starts the reply with "Those times don't work for me, but I'm free ..." when nothing fits.
 - **Time zones.** It reads "3pm London time" or "2 to 4 Eastern", shows both clocks on the card, and handles daylight saving correctly.
 - **It knows who you are.** In **Settings → About me**, add your names, email addresses and time zone. It then never books a meeting "with you" and never saves you to People. Only what you type there is used.
+- **An Approve page.** Calendar adds, email drafts and other changes now wait on their own **Approve** page in the sidebar, with a count, instead of sitting at the bottom of the chat. Nothing happens until you press Approve.
 - **New hotkeys.** **Ctrl+Alt+C** turns highlighted text into a calendar event, and **Ctrl+Alt+G** drafts a reply to the email you have open. Both end in an **Approve** card. Nothing is added or sent on its own.
-- **Shortcut wheel.** Hold **Ctrl+Alt+Space** for a round menu at your mouse with every action in it. Move toward a choice and let go. It uses no memory or GPU while closed.
+- **Shortcut wheel.** Hold **Ctrl+Alt+Space** for a round menu at your mouse with 11 actions (Summarize, Explain, Define, Research, Chat, Who is this?, Calendar event, Reply draft, Remember, Watch, Solve). Move toward a choice and let go. If another app already uses that key, it picks **Alt+`** or **Ctrl+Alt+Q** and the **Keys** list shows which. It uses no memory or GPU while closed.
 - **A friendly step-by-step guide:** [docs/GUIDE.md](docs/GUIDE.md).
 
 ## ▌What's new in 3.2
@@ -237,7 +238,7 @@ Work in any app. Press **?** or **Keys** in the Secretary to see them any time.
 | **Ctrl+Alt+R** | 🔬 Research brief on the highlighted text |
 | **Ctrl+Alt+C** | 📅 Make a calendar event from the highlighted text (you Approve it) |
 | **Ctrl+Alt+G** | ✉️ Draft a reply to the open email (saved as a draft, never sent) |
-| **Ctrl+Alt+Space** | 🎡 Shortcut wheel: every action in one round menu at your mouse |
+| **Ctrl+Alt+Space** | 🎡 Shortcut wheel: every action in one round menu at your mouse (falls back to **Alt+`** or **Ctrl+Alt+Q** if the key is taken) |
 
 Summarize, Explain and Define open as a panel in the app. Ask follow-ups there, **Copy** the answer, or press **Research this**. **Esc** closes it.
 

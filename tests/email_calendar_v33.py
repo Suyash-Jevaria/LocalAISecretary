@@ -9,6 +9,7 @@ import ctypes
 import ctypes.wintypes as wt
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -592,6 +593,16 @@ check("the rule step now passes coffee-chat wording on to Qwen4",
                                                      "Could we do a quick 15 min intro call this Friday?",
                                                      "Would love to connect sometime next week if you're around?")))
 check("…but not friendly chatter", not spotter._lines_matching(["Congrats on the new role! Hope the team is treating you well."])[0])
+
+print("== 7f. Approval cards live on their own Approve page, never in the chat (v3.3.1 bug)")
+page = open(os.path.join(HERE, "app", "ui", "index.html"), encoding="utf-8").read()
+chat_sec = page[page.index('id="p-chat"'):page.index("</section>", page.index('id="p-chat"'))]
+check("the chat page has no approval cards (they used to freeze the bottom and block the chat box)",
+      'id="approvals"' not in chat_sec)
+appr = page[page.index('id="p-approve"'):page.index("</section>", page.index('id="p-approve"'))]
+check("an Approve page holds them, scrolls, and has a sidebar button with a count",
+      'id="approvals"' in appr and re.search(r"#p-approve\s*\{[^}]*overflow-y:auto", page)
+      and 'data-p="approve"' in page and '"approve"' in page[page.index("const PAGES"):page.index("const PAGES") + 200])
 
 print("== 8. Resources: idle RAM / CPU, old (v3.2 code) vs new")
 old_root = make_root([])

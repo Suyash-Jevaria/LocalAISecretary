@@ -135,7 +135,7 @@ def _rgb(hexcolor):
 
 
 KEY = _rgb("#010203")                 # the see-through color (layered window color key)
-PANEL, CENTER, INK, MID, DIM, DARK = (_rgb(c) for c in ("#1c2129", "#0e1116", "#e9edf2", "#9aa4b0", "#5d6672", "#0a0c10"))
+PANEL, CENTER, INK, MID, DIM, DARK = (_rgb(c) for c in ("#2a3240", "#0e1116", "#e9edf2", "#9aa4b0", "#5d6672", "#0a0c10"))
 
 _lock = threading.Lock()              # one wheel at a time
 _CUR = [None]                         # the open session (the window procedure looks here)
@@ -421,7 +421,8 @@ class _Session:
             if GetDpiForMonitor(mon, 0, ctypes.byref(dx), ctypes.byref(dy)) == 0 and dx.value:
                 k = dx.value / 96
         s.k = k = k * s.scale
-        s.R, s.r0, s.pad = round(128 * k), round(34 * k), round(8 * k)
+        grow = max(1.0, math.sqrt(s.n / 8))                     # more slices: a bit bigger so labels still fit
+        s.R, s.r0, s.pad = round(128 * k * grow), round(34 * k), round(8 * k)
         s.W = 2 * (s.R + s.pad)
         mi = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
         half = s.W // 2
@@ -433,7 +434,7 @@ class _Session:
         s.f_icon = s._obj(CreateFontW(-round(18 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe MDL2 Assets"))
         s.f_label = s._obj(CreateFontW(-round(12.5 * k), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"))
         s.f_small = s._obj(CreateFontW(-round(11 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"))
-        s.pen = s._obj(CreatePen(0, max(2, round(3 * k)), KEY))     # see-through gaps between the slices
+        s.pen = s._obj(CreatePen(0, max(2, round(3 * k)), CENTER))  # dark lines between slices and round the edge
         s.ms["setup"] = round((time.perf_counter() - s.t0) * 1000, 1)
         _register()
         s.hwnd = CreateWindowExW(0x00080000 | 0x8 | 0x80 | 0x08000000,  # LAYERED|TOPMOST|TOOLWINDOW|NOACTIVATE
@@ -441,7 +442,7 @@ class _Session:
                                  s.cx - half, s.cy - half, s.W, s.W, None, None, GetModuleHandleW(None), None)
         if not s.hwnd:
             raise OSError(f"wheel window failed ({ctypes.get_last_error()})")
-        SetLayeredWindowAttributes(s.hwnd, KEY, 245, 1 | 2)          # LWA_COLORKEY | LWA_ALPHA
+        SetLayeredWindowAttributes(s.hwnd, KEY, 255, 1)              # LWA_COLORKEY: solid, only the gaps see-through
         s.open = True
         ShowWindow(s.hwnd, 4)                                       # SW_SHOWNOACTIVATE
         UpdateWindow(s.hwnd)
@@ -498,7 +499,7 @@ class _Session:
         Ellipse(dc, c - r0, c - r0, c + r0, c + r0)
         SetBkMode(dc, 1)                                            # TRANSPARENT
         rm = (r0 + R) / 2 + 4 * k
-        lw = min(round(92 * k), round(2 * rm * math.sin(step / 2) + 22 * k))
+        lw = min(round(104 * k), round(2 * rm * math.sin(step / 2) + 26 * k))
         no_text = s.grabbed.is_set() and not s.text
         for i, it in enumerate(s.items):
             x, y = pt(i * step, rm)

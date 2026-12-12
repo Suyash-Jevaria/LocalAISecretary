@@ -99,7 +99,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 
 **How to use it:** Press **Add to calendar**, **Add to-do**, pick a free time, **Copy reply**, or **No**.
 
-**Tip:** The red number on the sidebar is what is waiting for you. Quiet, unsure finds land here without popping up.
+**Tip:** The red number on the sidebar is what is waiting for you. Quiet, unsure finds land here without popping up. *New in 3.3:* anything that needs your Approve click waits on the **Approve** page, also with a count.
 
 ## Chat
 
@@ -229,7 +229,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 | **?** (in the app) | Show the shortcuts |
 | **Ctrl+Alt+C** | *New in 3.3:* make an event from highlighted text |
 | **Ctrl+Alt+G** | *New in 3.3:* draft a reply to the open email |
-| **Ctrl+Alt+Space** | *New in 3.3:* shortcut wheel, a round menu at your mouse |
+| **Ctrl+Alt+Space** | *New in 3.3:* shortcut wheel, a round menu at your mouse. If the key is taken it uses **Alt+`** or **Ctrl+Alt+Q**; the **Keys** list shows which |
 
 ## The safety promises
 

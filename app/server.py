@@ -71,6 +71,7 @@ def state():
             "images": imagegen.status(),
             "autopilot": {"on": watcher.settings()["on"], "paused_until": watcher.status()["paused_until"]},
             "go_req": dict(__import__("app.inbox", fromlist=["OPEN_REQ"]).OPEN_REQ),   # "show this page" (main window)
+            "wheel_key": hotkeys.STATE.get("wheel"),                                   # Shortcut Wheel key in use
             "inbox": _inbox_count(),
             "people_needs": _people_count(),
             "mail_needs": _mail_count(),

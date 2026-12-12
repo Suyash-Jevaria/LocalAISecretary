@@ -64,7 +64,8 @@ ACTIONS = {
     "watch": ("Read screen", "watch", "#9aa4b0", False),
     "person": ("Who is this", "person", "#b48cff", True),
 }
-DEFAULT_WHEEL = ["summarize", "explain", "define", "chat", "event", "draft", "remember", "solve"]
+DEFAULT_WHEEL = ["summarize", "explain", "define", "research", "chat", "person", "event", "draft", "remember", "watch",
+                 "solve"]                                     # every hotkey's action + Ask and Remember (user's pick)
 DEFAULT_WHEEL_KEY = "Ctrl+Alt+Space"
 MAIL_TITLE = re.compile(r"gmail|outlook|\bmail\b|inbox|thunderbird", re.I)
 TITLES = {"summarize": "Summary", "explain": "Explanation", "define": "Definition"}
@@ -545,7 +546,7 @@ def _on_hotkey(kind):
 # ---------------------------------------------------------------- Shortcut Wheel
 def wheel_items():
     """The wheel's choices from settings "wheel_items": ["summarize", ...] or [{"id", "label", "icon"}, ...]
-    (2-12, clockwise from the top). Unknown ids are skipped; a bad list falls back to the default 8."""
+    (2-12, clockwise from the top). Unknown ids are skipped; a bad list falls back to the default 11."""
     raw = config.settings().get("wheel_items")
     out = []
     for x in raw if isinstance(raw, list) else []:
