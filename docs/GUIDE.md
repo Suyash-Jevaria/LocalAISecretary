@@ -4,7 +4,7 @@ The Secretary is an AI helper for Windows. The AI runs on your own PC. It watche
 
 **It never changes your calendar or sends anything unless you say yes.**
 
-*This guide is for version 3.3. Items marked **New in 3.3** came with that version.*
+*This guide is for version 3.3.2. Items marked **New in 3.3** came with that version.*
 
 **Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Images](#image-maker) · [Settings](#settings)
 
@@ -229,7 +229,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 | **?** (in the app) | Show the shortcuts |
 | **Ctrl+Alt+C** | *New in 3.3:* make an event from highlighted text |
 | **Ctrl+Alt+G** | *New in 3.3:* draft a reply to the open email |
-| **Ctrl+Alt+Space** | *New in 3.3:* shortcut wheel, a round menu at your mouse. If the key is taken it uses **Alt+`** or **Ctrl+Alt+Q**; the **Keys** list shows which |
+| **Alt+`** | *New in 3.3:* shortcut wheel, a round menu at your mouse. Hold it, move toward a choice, let go |
 
 ## The safety promises
 

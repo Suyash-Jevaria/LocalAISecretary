@@ -4,7 +4,7 @@
   Ctrl+Alt+W  Autopilot: read the window in front right now (plans, deadlines, promises), even when it's off.
   Ctrl+Alt+C  calendar event from the highlighted text (Approve card)
   Ctrl+Alt+G  reply draft for the email that's open or highlighted (Approve card, never sent)
-  Ctrl+Alt+Space (setting "wheel_hotkey")  Shortcut Wheel: every action in one round menu at the mouse (app/wheel.py).
+  Alt+`  Shortcut Wheel: every action in one round menu at the mouse (app/wheel.py).
 The text is copied with a simulated Ctrl+C; whatever was on the clipboard before is put back afterwards."""
 import ctypes
 import ctypes.wintypes as wt
@@ -66,7 +66,7 @@ ACTIONS = {
 }
 DEFAULT_WHEEL = ["summarize", "explain", "define", "research", "chat", "person", "event", "draft", "remember", "watch",
                  "solve"]                                     # every hotkey's action + Ask and Remember (user's pick)
-DEFAULT_WHEEL_KEY = "Ctrl+Alt+Space"
+DEFAULT_WHEEL_KEY = "Alt+`"            # the wheel's one key (user's choice, Dec 2026)
 MAIL_TITLE = re.compile(r"gmail|outlook|\bmail\b|inbox|thunderbird", re.I)
 TITLES = {"summarize": "Summary", "explain": "Explanation", "define": "Definition"}
 PROMPTS = {
@@ -564,7 +564,7 @@ def wheel_items():
 def wheel_catalog():
     """For a settings page: every action the wheel can hold, the current list and hotkey."""
     return {"actions": [{"id": k, "label": v[0], "needs_text": v[3]} for k, v in ACTIONS.items()],
-            "items": [i["id"] for i in wheel_items()], "hotkey": config.settings().get("wheel_hotkey") or DEFAULT_WHEEL_KEY,
+            "items": [i["id"] for i in wheel_items()], "hotkey": DEFAULT_WHEEL_KEY,
             "active": STATE.get("wheel")}                      # the hotkey actually in use (None = none free)
 
 
@@ -625,14 +625,12 @@ def _on_wheel(trigger_vk):
 
 
 WHEEL_ID = 100
-WHEEL_FALLBACKS = [DEFAULT_WHEEL_KEY, "Alt+`", "Ctrl+Alt+Q"]     # Ctrl+Alt+Space is often taken (e.g. Claude's quick entry)
+WHEEL_FALLBACKS = [DEFAULT_WHEEL_KEY]                             # Alt+` is the wheel's only key (user's choice)
 
 
 def register_wheel(hid=WHEEL_ID):
-    """Register the wheel's hotkey on this thread: the "wheel_hotkey" setting, else the first free of
-    WHEEL_FALLBACKS. Returns (name, virtual key) or None."""
-    names = [config.settings().get("wheel_hotkey") or DEFAULT_WHEEL_KEY] + WHEEL_FALLBACKS
-    for name in dict.fromkeys(names):
+    """Register the wheel's hotkey (Alt+`, the only key it uses) on this thread. Returns (name, virtual key) or None."""
+    for name in dict.fromkeys(WHEEL_FALLBACKS):
         hk = parse_hotkey(name)
         if not hk:
             config.log(f"hotkeys: wheel_hotkey {name!r} isn't a hotkey I can use")
