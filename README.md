@@ -10,8 +10,8 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v3.3)
-> **New in 3.3:** smarter, fewer pings, better meeting times (coffee chats and time zones included), a **Shortcut wheel** on Ctrl+Alt+Space, and new hotkeys to make a calendar event (Ctrl+Alt+C) or draft a reply (Ctrl+Alt+G). Everything still waits for your Approve click.
+> ### ▌Get the current version (v3.3.2)
+> **New in 3.3:** smarter, fewer pings, better meeting times (coffee chats and time zones included), a **Shortcut wheel** on Alt+`, and new hotkeys to make a calendar event (Ctrl+Alt+C) or draft a reply (Ctrl+Alt+G). Everything still waits for your Approve click.
 > Version 3.2 made it about 30% faster with a smaller model file (11.9 GB instead of 15.5 GB).
 >
 > The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
@@ -61,7 +61,7 @@ Most assistants wait for you to type. Autopilot reads the window you're using (o
 | 🎓 **Canvas** | What's due, announcements and grades (read-only), with alerts before work is due. |
 | 📱 **Telegram & texts** | Chat and approve from your phone, send photos to add events, text people through Phone Link after you approve. |
 | **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
-| 🎡 **Shortcut wheel** | New in 3.3: hold **Ctrl+Alt+Space** for a round menu at your mouse with every action in it. |
+| 🎡 **Shortcut wheel** | New in 3.3: hold **Alt+`** for a round menu at your mouse with every action in it. |
 | **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 15 s after starting, and it closes everything it started when you turn it off. |
 
 <p>
