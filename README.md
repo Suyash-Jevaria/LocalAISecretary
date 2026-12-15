@@ -9,7 +9,7 @@ Its headline feature is **🩷 Autopilot**: it reads what's on your screen as yo
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.3.2** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-332) · [Install](#install) · [Safety](#safety)
+**Version 3.3.3** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-333) · [Install](#install) · [Safety](#safety)
 
 > Screenshots use made-up demo data.
 
@@ -53,6 +53,12 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 3.3.3
+
+- **Approve right in the chat.** When you ask the Secretary to add an event or draft an email in Chat, the **Approve** card now shows up right under its reply, and also on the **Approve** page. Before, it could be easy to miss.
+- **No fake "ready for approval".** The Secretary can no longer say "ready for your approval, press Approve" unless it really made an approval card in that turn. It also no longer shows its own internal "[done in that turn ...]" note in replies.
+- Includes 3.3.2 (the Shortcut wheel opens on **Alt+`** only).
 
 ## ▌What's new in 3.3.2
 

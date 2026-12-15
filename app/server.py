@@ -64,7 +64,8 @@ def state():
             "about": db.kv_get("about", ""),
             "model": {"status": llm.STATE["status"], "detail": llm.STATE["detail"], "warming": llm.STATE["warming"],
                       "secs": int(time.time() - llm.STATE["started"]) if llm.STATE.get("started") else None},
-            "actions": [{"id": a["id"], "summary": a["summary"], "details": a["details"], "kind": a["kind"]}
+            "actions": [{"id": a["id"], "summary": a["summary"], "details": a["details"], "kind": a["kind"],
+                         "chat": a["id"] in (db.kv_get("chat_actions", []) or [])}   # made from the chat: Approve there too
                         for a in db.waiting_actions()],
             "google": google.status(),
             "canvas": canvas.status(),

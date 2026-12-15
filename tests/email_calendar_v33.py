@@ -604,6 +604,16 @@ check("an Approve page holds them, scrolls, and has a sidebar button with a coun
       'id="approvals"' in appr and re.search(r"#p-approve\s*\{[^}]*overflow-y:auto", page)
       and 'data-p="approve"' in page and '"approve"' in page[page.index("const PAGES"):page.index("const PAGES") + 200])
 
+print("== 7g. A chat reply can't claim 'ready for approval' unless a card was really made")
+from app import agent
+check("'Ready for approval ... press Approve' counts as a claim that needs a real card",
+      agent.APPROVAL_CLAIM_RE.search("Ready for approval: Tahoe trip, all-day Sat. Press Approve in the window."))
+check("an ordinary answer isn't flagged", not agent.APPROVAL_CLAIM_RE.search("You have 3 events on Saturday."))
+check("the history tag Qwen4 copies is removed from replies",
+      agent.TAG_RE.sub("", "It's added.\n[done in that turn: 📅 Calendar]").strip() == "It's added.")
+check("chat-made cards also show in the chat with Approve (not frozen in the footer)",
+      'id="chatap"' in chat_sec and "a.chat" in page)
+
 print("== 8. Resources: idle RAM / CPU, old (v3.2 code) vs new")
 old_root = make_root([])
 for f in glob.glob(os.path.join(HERE, "app", "*.py")):

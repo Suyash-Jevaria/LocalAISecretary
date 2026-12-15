@@ -105,6 +105,11 @@ CLAIM_RE = re.compile(r"\b(I['’]?ve|I have|I just|I went ahead and|I['’]?ll 
                       r"\b(added|saved|created|scheduled|drafted)\s+(it|that|the|a|an|your)\b|"
                       r"\b(reminder|event|draft|to-?do|note)\s+(is|has been|was)\s+(set|added|created|saved)|^\s*(Done|All set)\b",
                       re.I | re.M)
+# "Ready for approval, press Approve" is only true when this turn really made an approval card (Qwen4 sometimes says it
+# without calling the tool, copying the "[done in that turn: ...]" tag from history).
+APPROVAL_CLAIM_RE = re.compile(r"\b(ready for (your )?approval|press(ing)? approve|waiting for (your )?approv\w*|"
+                               r"approval (window|tab|card|page)|approve (tab|page|it|that|there)|needs your approval)\b", re.I)
+TAG_RE = re.compile(r"\s*\[done in that turn:[^\]]*\]", re.I)
 NEEDS_TOOL_RE = re.compile(r"\b(to-?dos?|to do list|my (list|notes|reminders|events?|day|week|texts?)|calendar|schedule|"
                            r"meetings?|appointments?|inbox|e-?mails?|gmail|unread|what did I (say|ask|tell)|"
                            r"grades?|canvas|assignments?|homework|announcements?|what'?s due|due (today|tonight|tomorrow|this|next)|"
@@ -220,13 +225,15 @@ def handle(text, source="app", job=None):
             return reply
         with _chat_lock:
             reply, used = _run(text, job)
-            if not used and (CLAIM_RE.search(reply) or NEEDS_TOOL_RE.search(text)):
+            fake_ok = lambda r: APPROVAL_CLAIM_RE.search(r) and not job.get("approvals")
+            if (not used and (CLAIM_RE.search(reply) or NEEDS_TOOL_RE.search(text))) or fake_ok(reply):
                 config.log("chat: no tool ran for a claim / data question; retrying once")
                 job.update(now="🔁 Double-checking with your real data", partial="")
                 reply, used = _run(text, job, nudge=True)
-                if not used and CLAIM_RE.search(reply):
+                if (not used and CLAIM_RE.search(reply)) or fake_ok(reply):
                     reply = ("Sorry, I didn't actually do that: the step didn't run, even though I was about to say it did. "
                              "Please send it again.")
+            reply = TAG_RE.sub("", reply).strip() or reply      # history tag copied into the reply: never shown
             db.add_message("user", text, source, ts=job.get("ts"))
             db.add_message("assistant", reply, source, tools=[tools.LABELS.get(u, u) for u in used])
         job["reply"] = reply
@@ -333,6 +340,9 @@ def _run(text, job, nudge=False):
             label = tools.LABELS.get(name, name)
             job["now"] = label
             result = tools.run(name, args)
+            if isinstance(result, dict) and result.get("approval_id"):   # a card to Approve: shown right in the chat
+                job.setdefault("approvals", []).append(result["approval_id"])
+                db.kv_set("chat_actions", (db.kv_get("chat_actions", []) or [])[-49:] + [result["approval_id"]])
             web += name in ("web_search", "read_page")
             if "error" not in result and name not in used:
                 used.append(name)

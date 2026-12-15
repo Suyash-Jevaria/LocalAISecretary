@@ -4,7 +4,7 @@ The Secretary is an AI helper for Windows. The AI runs on your own PC. It watche
 
 **It never changes your calendar or sends anything unless you say yes.**
 
-*This guide is for version 3.3.2. Items marked **New in 3.3** came with that version.*
+*This guide is for version 3.3.3. Items marked **New in 3.3** came with that version.*
 
 **Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Images](#image-maker) · [Settings](#settings)
 
