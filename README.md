@@ -10,7 +10,7 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v3.3.2)
+> ### ▌Get the current version (v3.3.3)
 > **New in 3.3:** smarter, fewer pings, better meeting times (coffee chats and time zones included), a **Shortcut wheel** on Alt+`, and new hotkeys to make a calendar event (Ctrl+Alt+C) or draft a reply (Ctrl+Alt+G). Everything still waits for your Approve click.
 > Version 3.2 made it about 30% faster with a smaller model file (11.9 GB instead of 15.5 GB).
 >
