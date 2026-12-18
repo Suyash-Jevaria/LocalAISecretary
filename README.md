@@ -10,16 +10,14 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v3.3.3)
-> **New in 3.3:** smarter, fewer pings, better meeting times (coffee chats and time zones included), a **Shortcut wheel** on Alt+`, and new hotkeys to make a calendar event (Ctrl+Alt+C) or draft a reply (Ctrl+Alt+G). Everything still waits for your Approve click.
-> Version 3.2 made it about 30% faster with a smaller model file (11.9 GB instead of 15.5 GB).
->
+> ### ▌Get the current version (v4)
+> **New in 4: a new look.** A calm, dark design with no left menu: a small black hole at the top, and a Home where your pages orbit it like planets. Same features, same safety: nothing changes on your calendar or in your email without your **Approve** click.
 > The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
-> The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the previous version (3.0).
+> The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the older version (3.0).
 > The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has the notes for each version.
 > This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
 
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/today.png" alt="Today page (demo data)" width="100%">
+<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/home.jpg" alt="The new Home: a black hole with your pages orbiting it (demo data)" width="100%">
 
 <sub>Screenshot with made-up demo data.</sub>
 
@@ -39,13 +37,12 @@ Most assistants wait for you to type. Autopilot reads the window you're using (o
 - It learns your **habits** (when you study, meet, work out) and only uses the ones you keep.
 - It skips banking, password, private and code pages, and stays quiet when it isn't sure.
 
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/inbox.png" alt="Autopilot finds in the Inbox (demo data)" width="100%">
 
 ## ▌What it does
 
 | | |
 |---|---|
-| **Today** | Everything that needs you on one color-coded page: approvals, what's next, deadlines, to-dos. |
+| **Home** | A galaxy around a small black hole: your tools in the glowing disk, your pages as planets. Under it, the one thing that needs you first, then your to-dos, deadlines and what's next. |
 | **Chat** | In the app and on Telegram, one conversation. Reads your Calendar, Gmail and Canvas, searches the web, writes research briefs. |
 | 🩷 **Autopilot** | Reads the window you're using (no screenshots kept) and spots meeting requests, events, deadlines, promises and new people. Popups, Telegram and the Inbox, each with an Approve button. Skips private, banking and password windows. |
 | 📥 **Inbox** | Every Autopilot find in one list: **Add to calendar**, **Add to-do**, or three free times from your calendar with a ready-to-send reply. |
@@ -62,13 +59,7 @@ Most assistants wait for you to type. Autopilot reads the window you're using (o
 | 📱 **Telegram & texts** | Chat and approve from your phone, send photos to add events, text people through Phone Link after you approve. |
 | **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
 | 🎡 **Shortcut wheel** | New in 3.3: hold **Alt+`** for a round menu at your mouse with every action in it. |
-| **One app** | New in 3.1: its own window and taskbar icon, hotkey results open inside it, ready about 15 s after starting, and it closes everything it started when you turn it off. |
-
-<p>
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/email.png" alt="Email page (demo data)" width="49%">
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/people.png" alt="People page (demo data)" width="49%">
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/habits.png" alt="Habits page (demo data)" width="49%">
-</p>
+| **One app** | Its own window and taskbar icon, hotkey results open inside it, ready about 15 s after starting, and it closes everything it started when you turn it off. Hold **Alt+`** for the Shortcut wheel. |
 
 ## ▌Needs
 
