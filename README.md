@@ -1,9 +1,3 @@
-<p align="center"><img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
-
-<p align="center">
-  🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🩷 <b>Needs you</b>
-</p>
-
 # Local Secretary
 
 A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
