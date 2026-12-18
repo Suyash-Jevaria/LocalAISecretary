@@ -22,44 +22,45 @@ a{color:var(--ink)}button,select{font:11px var(--mono);letter-spacing:.14em;text
 
 # The shared look (design B): soft dark, one color per kind of thing. "html body x" outranks each page's own "x" rules.
 THEME_CSS = """
-:root{--bg:#0e1116;--panel:#161a21;--panel2:#1c2129;--edge:#262c35;--ink:#e9edf2;--mid:#9aa4b0;--dim:#5d6672;
- --cal:#4da3ff;--due:#ffb84d;--todo:#5fd38d;--ppl:#b48cff;--ask:#ff6b8b;--line:#262c35;--line2:#3a424d}
+:root{--bg:#08090b;--panel:#0c0d10;--panel2:#111215;--edge:#1f1e1e;--ink:#f3ede4;--mid:#b9b2a8;--dim:#8f887e;--gold:#ffd9a8;
+ --cal:#8fb9ec;--due:#f0b878;--todo:#92cfa8;--ppl:#c0abea;--ask:#ffd9a8;--line:#1f1e1e;--line2:#3a3631;--mono:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
 html body{background:var(--bg);color:var(--ink)}
-html body button,html body select{font:600 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--ink);
- background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:7px 14px}
-html body button:hover,html body select:hover{border-color:var(--ink)}
-html body textarea,html body input{background:var(--panel)!important;color:var(--ink);border:1px solid var(--line2);border-radius:8px}
-html body .bar{background:var(--bg)}
-::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#2a313a;border-radius:5px}
+html body button,html body select{font:400 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--mid);
+ background:none;border:1px solid var(--line2);border-radius:8px;padding:7px 14px}
+html body button:hover,html body select:hover{border-color:#6a635a;color:var(--ink)}html body select option{background:#131316}
+html body textarea,html body input{background:none!important;color:var(--ink);border:1px solid var(--line2);border-radius:8px}
+html body .bar{background:var(--bg)}html body :focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#2a2826;border-radius:5px;border:3px solid var(--bg)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 """
 
 # The main app's look for the pages that open inside it (Research, Screen Solve, Explain / Define answers):
 # rounded cards, colored pills, the app's fonts. --acc is each page's color (the same as its sidebar logo).
 APP_CSS = THEME_CSS + """
-:root{--sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+:root{--sans:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
 html body{font:15px/1.6 var(--sans)}html body textarea{font:14px/1.55 var(--sans)}
-html body .k{font:600 12px var(--sans);letter-spacing:.03em;text-transform:none;color:var(--mid)}
+html body .k{font:400 13px var(--sans);letter-spacing:.03em;text-transform:none;color:var(--mid)}
 html body .bar{border-bottom:1px solid var(--line);padding:14px 22px}
-html body .logo{font:700 15px var(--sans);letter-spacing:0;color:var(--acc);display:flex;align-items:center;gap:8px}
-html body .logo::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--acc)}
+html body .logo{font:400 17px var(--sans);letter-spacing:0;color:var(--ink);display:flex;align-items:center;gap:10px}
+html body .logo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc)}
 .embed .bar .logo,.embed button[onclick="window.close()"],.embed .bar a[href="/"],.embed .bar:has(a[href="/"]):not(:has(select)){display:none}
 html body textarea,html body input{border-radius:10px;padding:10px 12px;font:14px var(--sans)}
 html body textarea:focus,html body input:focus{border-color:var(--acc);outline:none}
-html body .go{background:var(--acc)!important;color:#0a0c10!important;border-color:var(--acc)!important;font-weight:700}
-html body .modes label{font:600 13px var(--sans);letter-spacing:0;border:1px solid var(--line2);border-radius:999px;padding:6px 14px;
+html body .go{background:var(--acc)!important;color:#0a0c10!important;border-color:var(--acc)!important;font-weight:400}
+html body .modes label{font:400 13px var(--sans);letter-spacing:0;border:1px solid var(--line2);border-radius:999px;padding:6px 14px;
  color:var(--mid);background:var(--panel)}
-html body .modes label:has(input:checked){border-color:var(--acc);color:var(--ink);background:color-mix(in srgb,var(--acc) 18%,var(--panel))}
-html body .sel{border-left:3px solid var(--acc);color:var(--mid);background:var(--panel);border-radius:0 10px 10px 0;padding:8px 12px}
-html body main table{border-collapse:separate;border-spacing:0 8px}
-html body main td{background:var(--panel);border:0;padding:12px 14px}
+html body .modes label:has(input:checked){border-color:var(--acc);color:var(--acc);background:none}
+html body .sel{border-left:2px solid var(--acc);color:var(--mid);background:none;border-radius:0;padding:4px 12px}
+html body main table{border-collapse:collapse;border-spacing:0}
+html body main td{background:none;border:0;border-bottom:1px solid var(--line);padding:12px 14px}
 html body main td:first-child{border-radius:10px 0 0 10px}html body main td:last-child{border-radius:0 10px 10px 0}
-html body main td a{color:var(--ink);text-decoration:none;font-weight:600}html body main td a:hover{color:var(--acc)}
-html body .prog .pt,html body #lb .pt{border:0;border-radius:999px;background:#1c2128;padding:0;height:8px}
+html body main td a{color:var(--ink);text-decoration:none;font-weight:400}html body main td a:hover{color:var(--acc)}
+html body .prog .pt,html body #lb .pt{border:0;border-radius:999px;background:var(--line);padding:0;height:3px}
 html body .prog .pf,html body #lb .pf{background:var(--acc);border-radius:999px}
-html body .prog .pct{font:700 20px var(--sans)}html body .prog .ph,html body .prog .ps{font:12px var(--sans);letter-spacing:0}
+html body .prog .pct{font:300 24px var(--sans)}html body .prog .ph,html body .prog .ps{font:12px var(--sans);letter-spacing:0}
 html body .q{color:var(--acc)}html body .foot{border-top:1px solid var(--line)}
 html body .mode button.sel{background:var(--acc);border-color:var(--acc);color:#0a0c10}
-html body .tag{color:var(--acc);font:700 11px var(--sans);letter-spacing:.08em}html body .tag.ocr{color:var(--mid)}
+html body .tag{color:var(--acc);font:400 13px var(--sans);letter-spacing:0}html body .tag.ocr{color:var(--mid)}
 """
 
 # Inside the app window these pages are frames: Close / Esc go to the app, "Research this" opens the Research page.
@@ -80,16 +81,16 @@ def app_page(doc, acc, title=None):
 
 LAYOUT_CSS = """
 html body{max-width:964px;margin:0 auto;padding:40px 32px 28px}
-html body .top .k.pt{font:700 34px/1.2 var(--sans);letter-spacing:-.01em;color:var(--ink);margin-right:6px}
-html body .top{align-items:center}
-html body .h{background:var(--panel);border:1px solid var(--edge);border-left:3px solid var(--acc);border-radius:12px;
- padding:14px 16px;margin:8px 0;align-items:center}
-html body h3{margin:26px 0 8px}
+html body .top .k.pt{font:300 34px/1.2 var(--sans);letter-spacing:-.015em;color:var(--ink);margin-right:6px}
+html body .top{align-items:center}.embed body .top .k.pt{display:none}
+html body .h{background:none;border:0;border-bottom:1px solid var(--line);border-left:2px solid var(--acc);border-radius:0;
+ padding:14px 16px;margin:0;align-items:center}
+html body h3{margin:26px 0 8px;font:400 15px var(--sans);letter-spacing:0;text-transform:none;color:var(--mid)}
 """
 
 
-ACC = {"research": "#8c9eff", "solve": "#f5d547", "quick": "#4da3ff",
-       "habits": "#5fd38d", "autopilot": "#ff6b8b", "suggest": "#ff6b8b", "images": "#4dd8e6"}
+ACC = {"research": "#a9b5ee", "solve": "#e6d48a", "quick": "#8fb9ec",
+       "habits": "#8fd0c8", "autopilot": "#ffd9a8", "suggest": "#ffd9a8", "images": "#8fd0c8"}
 
 BASE_CSS += """
 .prog{margin:14px 0 4px}.prog .ph{display:flex;justify-content:space-between;align-items:baseline;font:11px var(--mono);

@@ -29,10 +29,11 @@ MMPROJ = os.path.join(LLAMA_DIR, "vision", "mmproj-Qwen4-35B-A3B-BF16.gguf")
 LLAMA_URL = "http://127.0.0.1:8081"
 CTX = 65536
 KVCACHE = os.path.join(DATA, "kvcache")      # Qwen4's already-read instructions, saved so a restart skips the ~70 s re-read
-# Fastest setup found on this PC (see ai\NOTES.md): experts in RAM + 6.5 GB GPU expert cache, 3 cache slots so
-# side jobs don't evict the chat's cached instructions.
+# Fastest setup found on this PC (see ai\NOTES.md): experts in RAM + GPU expert cache, 3 cache slots so side jobs
+# don't evict the chat's cached instructions. 2026-12-17 test: RTX 2060 first with 65% of the layers, a smaller expert
+# cache and MTP (guess 2 words ahead) did the same jobs in 28% less time. Old values: ai\backup-old-speed-settings-2026-12-17.
 LLAMA_ARGS = [
-    "-m", MODEL, "--host", "127.0.0.1", "--port", "8081", "-dev", "CUDA1,CUDA0",
+    "-m", MODEL, "--host", "127.0.0.1", "--port", "8081", "-dev", "CUDA0,CUDA1",
     "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-c", str(CTX), "-np", "3", "-kvu", "-sps", "0.5", "-ctxcp", "8",
     # -ub 1024: 2026-12-07 test, reads prompts ~25% faster than 512; 2048 only fits by shrinking the expert cache,
     # which halves writing speed.
@@ -41,11 +42,15 @@ LLAMA_ARGS = [
     # threads spin instead of sleeping between tokens). -tb 12 stays for reading prompts.
     "--poll", "100",
     "--no-reasoning-preserve", "--metrics", "--ple", NGRAM, "--slot-save-path", KVCACHE,
-    "-ngl", "99", "-ts", "1,1", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", "6500",
+    "-ngl", "99", "-ts", "13,7", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", "4600",
+    "--spec-type", "draft-mtp", "--spec-draft-n-max", "2", "--spec-draft-n-ubatch", "128",
 ]
 # Image mode: the add-on runs on the CPU (--no-mmproj-offload). The GPUs are full, and giving it GPU room crashed
 # (2026-12-07: out of memory on both cards even with the expert cache cut to 4.5 GB). On the CPU, writing speed
 # stays the same as normal mode; only reading a screenshot is slower.
+
+# Keeps the experts in RAM. Left to itself, the engine re-reads them from the SSD when free RAM is low (much slower).
+LLAMA_ENV = {"LLAMA_MOE_CACHE_DIRECT_IO": "0"}
 
 
 def llama_args(vision=False):

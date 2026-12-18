@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, pages, recycle, research, telegram, watcher, window
+from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, monitor, pages, recycle, research, telegram, watcher, window
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
@@ -171,6 +171,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"app": "secretary"})
         if u.path == "/api/state":
             return self._send(200, state())
+        if u.path == "/api/monitor":                  # the Brain panel (names and numbers only)
+            return self._send(200, {**monitor.live(), "approve": db.q("SELECT COUNT(*) n FROM actions WHERE status='waiting'", one=True)["n"],
+                                    "model": llm.STATE["status"], "minimized": window.minimized()})
+        if u.path == "/brain.js":
+            return self._file("brain.js", "text/javascript; charset=utf-8")
         if u.path == "/api/stats":
             since = float((urllib.parse.parse_qs(u.query).get("since") or ["0"])[0] or 0)
             return self._send(200, llm.TRACK.summary(since, purpose="chat"))

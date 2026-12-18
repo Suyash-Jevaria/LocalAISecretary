@@ -4,7 +4,7 @@ The Secretary is an AI helper for Windows. The AI runs on your own PC. It watche
 
 **It never changes your calendar or sends anything unless you say yes.**
 
-*This guide is for version 3.3.3. Items marked **New in 3.3** came with that version.*
+*This guide is for version 4. New in 4: there is no left menu. Click the small black hole at the top left for Home, or hover it for a menu of every page. Track is a tab in People and Habits is a tab in Inbox. Items marked **New in 3.3** came with that version.*
 
 **Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Images](#image-maker) · [Settings](#settings)
 
@@ -99,7 +99,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 
 **How to use it:** Press **Add to calendar**, **Add to-do**, pick a free time, **Copy reply**, or **No**.
 
-**Tip:** The red number on the sidebar is what is waiting for you. Quiet, unsure finds land here without popping up. *New in 3.3:* anything that needs your Approve click waits on the **Approve** page, also with a count.
+**Tip:** The number next to Inbox in the menu is what is waiting for you. Quiet, unsure finds land here without popping up. *New in 3.3:* anything that needs your Approve click waits on the **Approve** page, also with a count.
 
 ## Chat
 

@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import config
+from . import config, monitor
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 STATE = {"status": "off", "detail": "", "proc": None, "started": None, "warming": False, "vision": False}   # off | loading | ready | error
@@ -126,7 +126,7 @@ def start():
         os.makedirs(config.KVCACHE, exist_ok=True)
         try:
             STATE["proc"] = subprocess.Popen([config.LLAMA_EXE, *config.llama_args(vision)], cwd=config.LLAMA_DIR,
-                                             stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
+                                             env={**os.environ, **config.LLAMA_ENV}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
                                              creationflags=NO_WINDOW)
         except OSError as e:
             STATE.update(status="error", detail=f"Couldn't start Qwen4: {e}")
@@ -235,16 +235,19 @@ class Tracker:
             self.calls.append({"id": self.n, "purpose": purpose, "start": time.time(), "end": None, "live": 0,
                                "prompt_n": 0, "gen_n": 0, "prompt_ms": 0.0, "gen_ms": 0.0, "cached_n": 0})
             self.calls = self.calls[-200:]
-            return self.n
+            cid = self.n
+        monitor.call_start(cid, purpose)
+        return cid
 
     def _get(self, cid):
         return next((c for c in self.calls if c["id"] == cid), None)
 
-    def tick(self, cid):
+    def tick(self, cid, thinking=False):
         with self.lock:
             c = self._get(cid)
             if c:
                 c["live"] += 1
+        monitor.tick(cid, thinking)
 
     def finish(self, cid, t=None):
         t = t or {}
@@ -254,6 +257,8 @@ class Tracker:
                 c.update(end=time.time(), prompt_n=t.get("prompt_n") or 0, gen_n=t.get("predicted_n") or c["live"],
                          prompt_ms=t.get("prompt_ms") or 0.0, gen_ms=t.get("predicted_ms") or 0.0,
                          cached_n=t.get("cache_n") or 0)
+        if c:
+            monitor.call_end(cid, dict(c))
 
     def summary(self, since, purpose=None):
         with self.lock:
@@ -408,7 +413,7 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
                 d = ch.get("delta") or {}
                 fin = ch.get("finish_reason") or fin
                 if d.get("content") or d.get("reasoning_content") or d.get("tool_calls"):
-                    TRACK.tick(cid)
+                    TRACK.tick(cid, bool(d.get("reasoning_content")))
                 if d.get("content"):
                     content.append(d["content"])
                     if on_text:

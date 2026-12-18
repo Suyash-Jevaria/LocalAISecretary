@@ -27,6 +27,12 @@
  .ic .n { position:absolute; top:4px; right:10px; background:var(--ask); color:#000; font-size:12px; font-weight:800;
           padding:0 7px; border-radius:10px; line-height:19px; }
  .ic .n:empty { display:none; }
+ .brainbtn { font-size:13px; padding:4px 12px; border-radius:999px; color:var(--mid); background:none; align-self:center; }
+ .brainbtn.lit { color:var(--ink); border-color:var(--ink); }
+ body.brainfull #pages { display:none; }
+ #brainback { display:none; position:fixed; right:0; top:50%; transform:translateY(-50%); z-index:30; writing-mode:vertical-rl; padding:14px 5px;
+   border-right:0; border-radius:10px 0 0 10px; font-size:13px; color:var(--mid); background:#0a0c10; }
+ body.brainoff #brainback { display:block; } #brainback:hover { color:var(--ink); }
  #sidest { margin-top:auto; font-size:11px; color:var(--dim); text-align:center; line-height:1.5; padding:0 6px; }
  #sidest b { display:block; font-size:12px; }
  #sidest .on { color:var(--todo); } #sidest .pz { color:var(--due); } #sidest .off { color:var(--dim); }
@@ -279,47 +285,255 @@
  #cpanel .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
  #cpanel .right { margin-left:auto; }
  ::-webkit-scrollbar { width:10px; } ::-webkit-scrollbar-thumb { background:#2a313a; border-radius:5px; }
+
+/* ======== v4 ======== */
+/* The Secretary's look: quiet black, thin warm type, hairlines, and small points of light.
+   Color only ever means "what kind of thing is this" and stays a small dot. Gold is the one accent. */
+:root { --bg:#08090b; --lift:#0f1013; --ink:#f3ede4; --mid:#b9b2a8; --dim:#8f887e; --line:#1f1e1e; --line2:#3a3631; --gold:#ffd9a8; --goldline:#6b5432; --goldbg:#13100b;
+  --cal:#8fb9ec; --due:#f0b878; --todo:#92cfa8; --ppl:#c0abea; --mail:#eba68f; --ask:#ffd9a8; --res:#a9b5ee; --solve:#e6d48a; --bad:#f2877c; --chat:#f2a7c3; --img:#8fd0c8;
+  --sans:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; --mono:"Cascadia Code","Cascadia Mono",Consolas,monospace; --ease:.18s ease-out; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:400 16px/1.5 var(--sans); }
+body { display:flex; overflow:hidden; }
+h1 { font-weight:300; font-size:34px; line-height:1.15; letter-spacing:-.015em; margin:0; } h2, h3 { font-weight:400; margin:0; }
+::-webkit-scrollbar { width:10px; } ::-webkit-scrollbar-thumb { background:#2a2826; border-radius:5px; border:3px solid var(--bg); }
+:focus-visible { outline:1px solid var(--gold); outline-offset:2px; }
+
+/* buttons: quiet outlines, one filled button per area */
+button, select { font:400 14px/1.3 var(--sans); color:var(--mid); background:none; border:1px solid var(--line2); border-radius:8px; padding:7px 14px; cursor:pointer; transition:color var(--ease), border-color var(--ease); white-space:nowrap; }
+button:hover, select:hover { color:var(--ink); border-color:#6a635a; } select option { background:#131316; color:var(--ink); }
+button.main, button.yes, #send { color:#17120a; background:var(--gold); border-color:var(--gold); } button.main:hover, button.yes:hover, #send:hover { color:#000; background:#ffe6c4; border-color:#ffe6c4; }
+button:disabled { opacity:.5; cursor:default; } .brainbtn { border-radius:999px; padding:5px 13px; } .brainbtn.lit { color:var(--gold); border-color:var(--goldline); }
+input, textarea { font:400 16px/1.5 var(--sans); color:var(--ink); background:none; border:1px solid var(--line2); border-radius:10px; padding:11px 16px; outline:none; transition:border-color var(--ease); } input::placeholder, textarea::placeholder { color:var(--dim); } input:focus, textarea:focus { border-color:var(--gold); }
+
+/* pages */
+#main { flex:1; min-width:0; display:flex; flex-direction:column; } #pages { flex:1; min-height:0; position:relative; container:pages / inline-size; } .page { position:absolute; inset:0; display:none; flex-direction:column; } .page.on { display:flex; }
+.ph { color:var(--mid); font-size:15px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+.none { color:var(--dim); padding:16px 0; } .dot, .chip::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--c, var(--mid)); flex:none; }
+
+/* a row: kind, what it is, and its buttons once you point at it */
+.it { display:grid; position:relative; grid-template-columns:78px minmax(0,1fr); gap:4px 12px; align-items:center; min-height:62px; padding:10px 0; border-bottom:1px solid var(--line); } .it.past { opacity:.5; }
+.chip { display:flex; align-items:center; gap:9px; font-size:14px; color:var(--mid); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.it .t { font-size:16px; line-height:1.4; } .it .s { font-size:14px; color:var(--mid); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.it .bs { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; gap:8px; padding-left:34px; background:linear-gradient(90deg, transparent, var(--bg) 28px); opacity:0; transition:opacity var(--ease); } .it:hover .bs, .it:focus-within .bs { opacity:1; } .it .bs button { padding:5px 12px; } @media (hover:none) { .it .bs { opacity:1; position:static; transform:none; grid-column:2; padding:0; } }
+.it .bs button.main { color:var(--gold); background:none; border-color:var(--goldline); }
+
+/* Today, the home screen: the black hole in the middle, the one thing that matters under it, the rest around it */
+#p-today { overflow-y:auto; padding:0 40px 20px; }
+.pill { margin-left:auto; color:#ffdcae; background:var(--goldbg); border-color:var(--goldline); border-radius:999px; padding:7px 16px; } .pill:hover { color:#fff; border-color:var(--gold); }
+.hole { flex:none; height:clamp(270px, 47vh, 720px); margin:0 -40px; position:relative; } .hole iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+.first { flex:none; text-align:center; padding:0 0 26px; } .first .k { display:inline-flex; align-items:center; gap:10px; color:var(--mid); font-size:15px; } .first .k .dot { width:8px; height:8px; }
+.first .t { font-weight:300; font-size:clamp(30px, 3.9cqw, 52px); line-height:1.14; letter-spacing:-.022em; margin:6px 0 8px; text-wrap:balance; } .first .s { color:var(--mid); font-size:16px; max-width:70ch; margin:0 auto; text-wrap:pretty; } .first .bs { display:flex; justify-content:center; gap:10px; margin-top:18px; flex-wrap:wrap; } .first .bs button { padding:9px 20px; font-size:15px; }
+.tiles { display:flex; justify-content:center; gap:40px; flex:none; padding-bottom:16px; flex-wrap:wrap; } .tile { display:flex; align-items:baseline; gap:9px; color:var(--mid); font-size:15px; background:none; border:0; border-radius:4px; padding:0 0 6px; position:relative; } .tile .v { font-weight:300; font-size:28px; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; } .tile:hover { color:var(--ink); }
+.tile::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:var(--gold); transform:scaleX(0); transition:transform var(--ease); } .tile.sel { color:var(--ink); } .tile.sel::after { transform:none; }
+.wide { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:56px; flex:1 0 auto; align-content:start; width:100%; max-width:1100px; margin:0 auto; } .panel.x { display:none; } .panel.r .it { grid-template-columns:74px minmax(0,1fr); } .panel.x .it { grid-template-columns:84px minmax(0,1fr); } #p-today .it { min-height:56px; padding:7px 0 7px 14px; }
+#tf { flex:none; display:flex; align-items:center; gap:12px; width:100%; max-width:980px; margin:0 auto 16px; padding:10px 10px 10px 22px; background:var(--bg); border:1px solid var(--goldline); border-radius:18px; transition:border-color var(--ease); }
+#tf:focus-within { border-color:var(--gold); } #tf input { flex:1; min-width:0; border:0; padding:8px 0; font-size:18px; font-weight:300; } #tf input::placeholder { color:var(--mid); }
+#tf .spark { width:12px; height:12px; flex:none; border-radius:50%; background:#000; box-shadow:0 0 0 1.5px #f3dcb8, 0 0 10px #ffd9a855; } #tf kbd { font:400 13px var(--sans); color:var(--dim); border:1px solid var(--line2); border-radius:6px; padding:1px 8px; } #tf button { padding:11px 26px; font-size:16px; border-radius:12px; }
+#p-today { padding:0; overflow:hidden; } .tscroll { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; padding:0 40px 18px; margin-bottom:14px; border-bottom:1px solid var(--line); } #tf { width:calc(100% - 80px); }
+@container pages (max-width:760px) { .wide { grid-template-columns:minmax(0,1fr); gap:26px; } .tiles { gap:26px; } }
+@container pages (min-width:1500px) { .wide { max-width:1900px; grid-template-columns:repeat(3, minmax(0,1fr)); gap:80px; } .panel.x { display:block; } .first { padding-bottom:40px; } .tiles { padding-bottom:30px; } }
+
+/* Chat */
+#p-chat header { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:4px 32px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; } .logo { font-size:22px; } #status { display:flex; align-items:center; gap:8px; color:var(--mid); font-size:14px; margin-right:auto; padding-left:6px; }
+#p-chat main { flex:1; overflow-y:auto; } #chat { max-width:800px; margin:0 auto; padding:34px 32px 20px; } .m { margin:0 0 30px; } .who { font-size:14px; color:var(--dim); margin-bottom:4px; } .m.ai .who { color:var(--gold); } .m.user .body { color:var(--mid); } .body { white-space:pre-wrap; overflow-wrap:break-word; line-height:1.6; } .meta { font-size:13px; color:var(--dim); margin-top:8px; }
+#chatap { max-width:800px; margin:0 auto; padding:0 32px 34px; } #p-chat footer { padding:14px 32px 22px; } #f { max-width:736px; margin:0 auto; display:flex; gap:10px; align-items:stretch; } #f textarea { flex:1; resize:none; } #send { padding:0 22px; font-size:15px; }
+
+/* Approve: the one place that glows */
+#p-approve { overflow-y:auto; padding:10px 40px 34px; } #apwrap { max-width:860px; width:100%; margin:0 auto; } #apwrap .sub { color:var(--mid); margin:0 0 24px; max-width:64ch; }
+.card { border:1px solid var(--goldline); background:var(--goldbg); border-radius:14px; padding:20px 22px; margin:0 0 16px; } .card .k { display:flex; align-items:center; gap:9px; color:var(--gold); font-size:14px; } .card .k::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--gold); }
+.card .s { font-weight:300; font-size:23px; line-height:1.3; letter-spacing:-.01em; margin:8px 0 6px; } .card pre { white-space:pre-wrap; font:400 15px/1.6 var(--sans); color:var(--mid); margin:0 0 18px; max-height:240px; overflow-y:auto; } .card .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; } .card button { padding:10px 24px; font-size:15px; }
+@container pages (min-width:1400px) { #apwrap { max-width:1500px; } #approvals { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; } #approvals .card { margin:0; } }
+@media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+/* Getting around: no menu bar. Home is the black hole, and the points of light around it are the pages.
+   Every other page has one thin bar: the small black hole (home, and a list of every page when you point at it), the page name, Approve, Qwen4 and Settings. */
+#top { flex:none; display:flex; align-items:center; gap:12px; height:64px; padding:0 24px 0 20px; position:relative; z-index:6; }
+body:not(.home) #top { border-bottom:1px solid var(--line); }
+#top h1 { font-size:22px; font-weight:400; letter-spacing:0; white-space:nowrap; } #tsub { color:var(--mid); font-size:15px; white-space:nowrap; } #top .sp { flex:1; }
+.homew { position:relative; } .homeb { width:40px; height:40px; padding:0; border:0; border-radius:50%; display:grid; place-items:center; position:relative; }
+.homeb::before { content:""; width:15px; height:15px; border-radius:50%; background:#000; box-shadow:0 0 0 1.5px #f3dcb8; } .homeb::after { content:""; position:absolute; width:34px; height:9px; border-radius:50%; border:1px solid var(--goldline); transform:rotate(-10deg); }
+.homeb:hover::after, .homew:focus-within .homeb::after { border-color:var(--gold); }
+#menu { display:none; position:absolute; left:0; top:44px; width:230px; padding:8px; background:var(--bg); border:1px solid var(--line2); border-radius:12px; }
+.homew:hover #menu, .homew:focus-within #menu { display:block; } #menu::before { content:""; position:absolute; left:0; right:0; top:-8px; height:8px; }
+.mi { display:flex; align-items:center; gap:12px; width:100%; border:0; border-radius:8px; padding:9px 12px; font-size:15px; color:var(--mid); text-align:left; } .mi:hover, .mi:focus-visible { color:var(--ink); background:var(--lift); } .mi.on { color:var(--ink); } .mi .n { margin-left:auto; font-size:13px; }
+.mi .dot { width:6px; height:6px; } .mi.home .dot { width:9px; height:9px; background:#000; box-shadow:0 0 0 1.2px #f3dcb8; }
+.pill { color:#ffdcae; background:var(--goldbg); border-color:var(--goldline); border-radius:999px; padding:7px 16px; } .pill:hover { color:#fff; border-color:var(--gold); } .pill b { font-weight:400; }
+.q4 { display:flex; align-items:center; gap:8px; color:var(--mid); font-size:14px; border-color:transparent; border-radius:999px; padding:7px 12px; } .q4:hover { border-color:var(--line2); }
+.q4.off { color:var(--gold); border-color:var(--goldline); } .q4.off:hover { color:#fff; border-color:var(--gold); }
+.gear { width:38px; height:38px; padding:0; display:grid; place-items:center; border-color:transparent; border-radius:50%; } .gear:hover, .gear.on { border-color:var(--line2); color:var(--ink); } .gear svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+@media (max-width:1000px) { .pill .w, #tsub { display:none; } }
+
+/* the points of light on the home screen: real buttons, fixed in place, so they're easy to hit and to reach with Tab */
+.pt { position:absolute; z-index:2; display:flex; align-items:center; gap:11px; border:0; padding:8px 10px; font-size:16px; color:#d9d2c8; transform:translate(0, -50%); border-radius:999px; }
+.pt.l { flex-direction:row-reverse; transform:translate(-100%, -50%); } .pt:hover, .pt:focus-visible { color:#fff; }
+.pt .dot { width:7px; height:7px; box-shadow:0 0 0 3px #08090b, 0 0 0 4px var(--line2); transition:box-shadow var(--ease); } .pt:hover .dot { box-shadow:0 0 0 3px #08090b, 0 0 0 4px var(--c); }
+.pt .n { font-size:13px; color:var(--mid); font-variant-numeric:tabular-nums; } .pt.ap .n { color:#17120a; background:var(--gold); border-radius:999px; min-width:21px; line-height:21px; text-align:center; padding:0 6px; }
+.pt .u { font-size:13px; color:var(--gold); opacity:0; transition:opacity var(--ease); } .pt.live .u { opacity:1; } .pt.live { color:#fff0dc; } .pt.live .dot { background:#fff0dc; box-shadow:0 0 0 3px #08090b, 0 0 0 4px var(--gold); }
+.tabs { display:flex; gap:22px; margin-left:18px; } .tab { border:0; padding:4px 0; border-radius:0; font-size:15px; } .tab.on { color:var(--ink); box-shadow:inset 0 -1px var(--gold); }
+
+/* simple pages for the mockup, and Settings */
+.pagein { overflow-y:auto; padding:26px 40px 40px; } .pagein .wrap { max-width:860px; margin:0 auto; } .pagein .lead { color:var(--mid); margin:0 0 22px; max-width:64ch; }
+.sect { padding:22px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:200px minmax(0,1fr); gap:6px 28px; } .sect h2 { font-size:17px; font-weight:400; } .sect .s { color:var(--mid); font-size:15px; } .sect .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+@container pages (max-width:760px) { .sect { grid-template-columns:minmax(0,1fr); } }
+.keys { display:grid; grid-template-columns:auto 1fr; gap:6px 18px; font-size:15px; color:var(--mid); margin-top:4px; } .keys kbd { font:400 14px var(--sans); color:var(--ink); border:1px solid var(--line2); border-radius:6px; padding:1px 8px; justify-self:start; }
+
+/* the Shortcut Wheel, as the desktop will draw it: solid black, hairlines, thin text and small dots (no see-through, no blur) */
+#wheel { position:fixed; inset:0; z-index:40; display:none; } #wheel.on { display:block; } #wheel svg { position:absolute; width:380px; height:380px; transform:translate(-50%, -50%); overflow:visible; }
+#wheel text { font-family:var(--sans); fill:#b9b2a8; font-size:14px; font-weight:300; } #wheel .on text { fill:#fff0dc; font-weight:400; } #wheel .sl path { fill:#08090b; stroke:#1f1e1e; } #wheel .sl.on path { fill:#13100b; } #wheel .sl { cursor:pointer; }
+
+/* color coding: every kind has one color and uses it the same way everywhere (planet, menu, page title, rows, numbers). Still only dots, thin lines and colored words */
+body:not(.home) #top { border-bottom-color:color-mix(in srgb, var(--pc, var(--line2)) 40%, var(--line)); }
+body:not(.home) #ttl::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--pc); margin-right:13px; vertical-align:3px; }
+.mi .dot { width:8px; height:8px; } .mi:hover, .mi:focus-visible, .mi.on { color:var(--c, var(--ink)); }
+.it { padding-left:14px; } .it::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:2px; border-radius:1px; background:var(--c); opacity:.75; } .it .chip { color:var(--c); }
+.ph::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--c, var(--gold)); margin-right:10px; vertical-align:2px; }
+.tile .v { color:var(--c); } .tile::after { background:var(--c); }
+.first .k { color:var(--c); } .first .k .dot { background:var(--c); }
+.it .chip::before { display:none; }
+
+/* ---- v4: every other page in the same look. Old boxes become plain space and hairlines; thick color edges become a 2px line */
+:root { --panel:#0c0d10; --panel2:#111215; --edge:#1f1e1e; --mono:var(--sans); }
+.ph, .tile .k, .who, .meta, #status, .chip, .card .k, .ib-card .lbl, #drawer h2, #drawer .none, #pdet label, .sec, .kr kbd, #cpanel .k, #cpanel label, #cpanel .sub, .rj, .empty, .me .chip, .fl, #approvals .none { font-family:var(--sans); letter-spacing:0; text-transform:none; }
+#apwrap > h1, #inbox > h1, .ptop > h1, .sset > h1, .frh h1, .frh .lg, .logo { display:none; }
+body.brainfull #main { display:none; } body.brainfull #pages { display:block; }
+#brainback { background:var(--bg); color:var(--mid); border-color:var(--line2); }
+#top .brainbtn { border-color:transparent; } #top .brainbtn:hover { border-color:var(--line2); }
+.homeb { background:none; } .pill.zero { color:var(--mid); background:none; border-color:var(--line2); } .pill.zero .w, .pill.zero b { display:none; }
+#menu .mi .n { color:var(--mid); } #menu .mi .n:empty { display:none; }
+#sidest { margin:6px 0 0; padding:10px 12px 4px; border-top:1px solid var(--line); text-align:left; font-size:13px; color:var(--dim); line-height:1.5; }
+#sidest b { display:block; font-weight:400; font-size:13px; }
+.mbar { position:absolute; left:0; right:0; bottom:-1px; height:1px; margin:0; border-radius:0; background:none; } .mbar div { background:var(--gold); }
+.q4 .dot { background:var(--qc, var(--mid)); }
+
+/* Today */
+#p-today { gap:0; }
+.panel { background:none; border:0; border-radius:0; padding:0; gap:0; overflow:visible; }
+.wide { min-height:0; }
+.tile { min-height:0; border:0; border-radius:4px; background:none; flex-direction:row; justify-content:flex-start; align-items:baseline; padding:0 0 6px; cursor:pointer; transform:none !important; outline:0; }
+.tile:focus-visible { outline:1px solid var(--gold); outline-offset:4px; }
+.tile .k { font-size:15px; font-weight:400; color:inherit; } .tile .d { display:none; }
+.it { background:none; border-radius:0; display:grid; }
+.chip { background:none; color:var(--c); padding:0; border-radius:0; font-weight:400; min-width:0; text-align:left; font-size:14px; }
+.it .t { font-weight:400; }
+.ask input { background:none; border:0; border-radius:0; padding:8px 0; }
+
+/* Chat */
+.m.ai { border-left:0; padding-left:0; }
+#status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--dim); margin:0; } #status.ready::before { content:""; background:var(--todo); }
+#drawer { background:var(--bg); border-left:1px solid var(--line2); }
+#drawer h2 { font-size:15px; color:var(--mid); }
+.rj { font-size:14px; } .rj .pt { height:3px; border:0; border-radius:2px; padding:0; background:var(--line); } .rj .pf { background:var(--res); transition:width 1.4s linear; } .rj .pt::after { display:none; }
+.empty { font-size:15px; font-weight:300; color:var(--dim); }
+
+/* Inbox */
+#p-inbox, #p-people, #p-track, #p-email, #p-settings, #p-approve { padding-top:22px; }
+.ib-auto { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:0 0 18px; margin:0 0 8px; }
+.ib-card { position:relative; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:16px 0 16px 16px; margin:0; }
+.ib-card::before, .me::before, .srow::before { content:""; position:absolute; left:0; top:16px; bottom:16px; width:2px; border-radius:1px; background:var(--c, var(--line2)); opacity:.75; }
+.ib-card .lbl { font-size:14px; font-weight:400; color:var(--c, var(--mid)); }
+.ib-card .t { font-weight:300; font-size:21px; line-height:1.3; letter-spacing:-.01em; }
+.ib-card .reply { border-left:1px solid var(--line2); }
+.k-sch { --c:var(--gold); } .k-habit { --c:var(--img); }
+button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); color:var(--todo); }
+
+/* People (violet) */
+#pq { background:none; border:1px solid var(--line2); border-radius:10px; } #pq:focus { border-color:var(--ppl); }
+.pfil button.on { background:none; color:var(--ppl); border-color:var(--ppl); } .mfil button.on { color:var(--mail); border-color:var(--mail); background:none; }
+.tag { background:none; color:#d6c9f2; border:1px solid #c0abea55; } .tag.on { background:var(--ppl); color:#08090b; }
+#pgrid { gap:0 40px; }
+.pc { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:16px 0; transform:none !important; }
+.pc:hover { border-color:var(--line); } .pc:hover .nm { color:var(--ppl); } .pc .nm { font-weight:400; } .av { font-weight:400; color:#08090b; }
+.fl { background:none; color:var(--ppl); border:1px solid #c0abea66; font-weight:400; font-size:12px; }
+#pdet { background:var(--bg); box-shadow:none; border-left:1px solid var(--line2); } #pdet h2 { font-weight:300; font-size:26px; }
+#pdet input, #pdet select { background:none; } #pdet .draft { background:none; border-left:2px solid var(--ppl); border-radius:0; }
+#padd, #keys, #cpanel { background:rgba(8,9,11,.86); }
+#padd .box, #keys .box, #cpanel .box { background:var(--bg); border:1px solid var(--line2); border-radius:14px; }
+#padd .box { border-top:1px solid var(--ppl); } #padd h2, #keys h2 { font-weight:300; font-size:26px; }
+#pdrop { border:1px dashed var(--line2); }
+
+/* Track (part of People) */
+.tm { border-left:2px solid var(--cal); }
+.hb .tr { height:3px; background:var(--line); } .hb .tr i { background:var(--todo); }
+.bars .b i { background:var(--todo); opacity:.8; border-radius:2px 2px 0 0; }
+
+/* Email (coral) */
+.mlock { background:none; border:0; border-left:2px solid var(--goldline); border-radius:0; padding:4px 14px; }
+.me { position:relative; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:14px 0 14px 16px; }
+.me .mwho { font-weight:400; }
+.me .chip { font-size:13px; font-weight:400; background:none; border:1px solid var(--line2); color:var(--mid); border-radius:999px; padding:1px 10px; }
+.me .chip::before { display:none; } .me .chip.u { background:none; color:var(--due); border-color:#f0b87866; } .me .chip.d { background:none; color:var(--mail); border-color:#eba68f66; }
+.mbox { background:none; border:0; border-top:1px solid var(--line); border-radius:0; padding:16px 0; } .mbox h3 { font-weight:400; font-size:16px; }
+.mbox select { width:100%; }
+
+/* Research and Screen Solve: the page bar carries the title; this keeps the note and the buttons */
+.page.fr .frh { padding:12px 30px; gap:12px; } .frh span { font-size:15px; }
+
+/* Settings */
+.srow { position:relative; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:16px 0 16px 16px; }
+.srow .t { font-weight:400; } .sec { font-size:15px; font-weight:400; color:var(--mid); margin:30px 0 4px; }
+#apframe { border-radius:0; }
+
+/* Hotkeys and dialogs */
+.kr { background:none; border-radius:0; border-left:2px solid var(--c); border-bottom:1px solid var(--line); margin:0; }
+.kr kbd { font-size:14px; font-weight:400; background:none; border:1px solid var(--line2); border-radius:6px; }
+.kr .t { font-weight:400; }
+#qov { background:rgba(8,9,11,.7); } #qov .qb { box-shadow:none; border-radius:14px; }
+#cpanel .err { color:var(--bad); }
+@media (prefers-reduced-motion:reduce) { .rj .pf, .mbar div { transition:none; } }
+.tile.sel { outline:0; } .ph { font-weight:400; font-size:15px; }
 </style></head><body>
 
-<nav id="side">
- <div class="ic on" data-p="today" style="--c:var(--cal)"><i></i>Today</div>
- <div class="ic" data-p="chat" style="--c:#e9edf2"><i></i>Chat</div>
- <div class="ic" data-p="inbox" id="inboxbtn" style="--c:var(--ask)"><i></i>Inbox<span class="n" id="ibn"></span></div>
- <div class="ic" data-p="approve" style="--c:var(--ask)"><i></i>Approve<span class="n" id="apn"></span></div>
- <div class="ic" data-p="email" style="--c:var(--mail)"><i></i>Email<span class="n" id="emn" style="background:var(--due)"></span></div>
- <div class="ic" data-p="people" style="--c:var(--ppl)"><i></i>People<span class="n" id="ppn" style="background:var(--ppl)"></span></div>
- <div class="ic" data-p="track" style="--c:#7ee2a8"><i></i>Track</div>
- <div class="ic" data-p="research" style="--c:var(--res)" title="Research briefs (Ctrl+Alt+R)"><i></i>Research</div>
- <div class="ic" data-p="solve" style="--c:var(--solve)" title="Screen Solve (Ctrl+Alt+A)"><i></i>Solve</div>
- <div class="ic" data-p="habits" style="--c:var(--todo)"><i></i>Habits</div>
- <div class="ic" data-p="images" id="imaker" style="--c:#4dd8e6"><i></i><span class="lb">Images</span></div>
- <div class="ic" data-p="settings" style="--c:#7d8794"><i></i>Settings</div>
- <div class="ic" id="keysbtn" style="--c:#e9edf2" title="Hotkeys (press ?)"><i></i>Keys</div>
- <div id="sidest"></div>
-</nav>
+<div id="main">
+<div id="top">
+ <div class="homew"><button class="homeb" id="homeb" aria-label="Home" title="Home (Esc)"></button><div id="menu" role="menu">
+  <button class="mi home" data-p="today"><span class="dot"></span>Home</button>
+  <button class="mi" data-p="approve" style="--c:var(--gold)"><span class="dot"></span>Approve<span class="n" id="apn"></span></button>
+  <button class="mi" data-p="inbox" id="inboxbtn" style="--c:var(--due)"><span class="dot"></span>Inbox<span class="n" id="ibn"></span></button>
+  <button class="mi" data-p="email" style="--c:var(--mail)"><span class="dot"></span>Email<span class="n" id="emn"></span></button>
+  <button class="mi" data-p="people" style="--c:var(--ppl)"><span class="dot"></span>People<span class="n" id="ppn"></span></button>
+  <button class="mi" data-p="chat" style="--c:var(--chat)"><span class="dot"></span>Chat</button>
+  <button class="mi" data-p="research" style="--c:var(--res)" title="Research briefs (Ctrl+Alt+R)"><span class="dot"></span>Research</button>
+  <button class="mi" data-p="solve" style="--c:var(--solve)" title="Screen Solve (Ctrl+Alt+A)"><span class="dot"></span>Screen Solve</button>
+  <button class="mi" data-p="images" id="imaker" style="--c:var(--img)"><span class="dot"></span><span class="lb">Images</span></button>
+  <button class="mi" data-p="settings" style="--c:var(--dim)"><span class="dot"></span>Settings</button>
+  <button class="mi" id="keysbtn" style="--c:var(--dim)" title="Hotkeys (press ?)"><span class="dot"></span>Shortcut keys<span class="n">?</span></button>
+  <div id="sidest"></div>
+ </div></div>
+ <h1 id="ttl"><span id="tday">Today</span><span id="tname"></span></h1><span id="tsub"><span id="tdate"></span></span><div class="tabs" id="tabs"></div><span class="sp"></span>
+ <span id="tap" hidden></span>
+ <button class="pill zero" id="apill" title="Calendar adds and email drafts wait here until you press Approve"><b id="apc"></b><span class="w"> waiting for your</span> Approve</button>
+ <button class="q4" id="q4"><span class="dot"></span><span id="tmodel">Qwen4</span></button>
+ <button class="brainbtn" id="details" title="The black hole full size, with Qwen4's numbers">Details</button>
+ <button class="gear" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+ <div class="mbar" id="tmbar"><div></div></div>
+</div>
 
 <div id="pages">
  <!-- TODAY -->
- <section class="page on" id="p-today">
-  <div class="ttop"><h1 id="tday">Today</h1><span id="tdate"></span><span class="ap" id="tap"></span><span class="mchip" id="tmodel"></span></div>
-  <div class="mbar" id="tmbar"><div></div></div>
+ <section class="page on" id="p-today"><div class="tscroll">
+  <div class="hole" id="hole"></div>
+  <div class="first" id="first"></div>
   <div class="tiles">
-   <div class="tile" data-f="needs" style="--c:var(--ask)"><div class="k">NEEDS YOU</div><div class="v" id="tv-needs">–</div><div class="d" id="td-needs"></div></div>
-   <div class="tile" data-f="cal" style="--c:var(--cal)"><div class="k">CALENDAR</div><div class="v" id="tv-cal">–</div><div class="d" id="td-cal"></div></div>
-   <div class="tile" data-f="due" style="--c:var(--due)"><div class="k">DEADLINES</div><div class="v" id="tv-due">–</div><div class="d" id="td-due"></div></div>
-   <div class="tile" data-f="todo" style="--c:var(--todo)"><div class="k">TO-DOS</div><div class="v" id="tv-todo">–</div><div class="d" id="td-todo"></div></div>
+   <div class="tile" data-f="needs" style="--c:var(--gold)" tabindex="0" role="button"><span class="v" id="tv-needs">–</span><span class="k">need you</span><span class="d" id="td-needs"></span></div>
+   <div class="tile" data-f="cal" style="--c:var(--cal)" tabindex="0" role="button"><span class="v" id="tv-cal">–</span><span class="k">on today</span><span class="d" id="td-cal"></span></div>
+   <div class="tile" data-f="due" style="--c:var(--due)" tabindex="0" role="button"><span class="v" id="tv-due">–</span><span class="k">deadlines</span><span class="d" id="td-due"></span></div>
+   <div class="tile" data-f="todo" style="--c:var(--todo)" tabindex="0" role="button"><span class="v" id="tv-todo">–</span><span class="k">to-dos</span><span class="d" id="td-todo"></span></div>
+   <div class="tile" data-f="habits" style="--c:var(--img)" tabindex="0" role="button" title="Habits"><span class="v" id="tv-habits">–</span><span class="k">new habits</span><span class="d" id="td-habits"></span></div>
   </div>
   <div class="wide">
    <div class="panel l"><div class="ph" id="lh">Needs you</div><div id="llist"></div></div>
-   <div class="panel r"><div class="ph">Up next today</div><div id="rlist"></div></div>
+   <div class="panel r"><div class="ph" style="--c:var(--cal)">Up next today</div><div id="rlist"></div></div>
+   <div class="panel x"><div class="ph" style="--c:var(--due)">Deadlines and to-dos</div><div id="xlist"></div></div>
   </div>
-  <form class="ask" id="tf"><input id="tq" placeholder="Ask your Secretary anything…" autocomplete="off"></form>
+ </div><form class="ask" id="tf"><span class="spark"></span><input id="tq" placeholder="Ask your Secretary anything" autocomplete="off" aria-label="Ask your Secretary anything"><kbd>/</kbd><button class="main" type="submit">Ask</button></form>
  </section>
 
  <!-- CHAT -->
  <section class="page" id="p-chat">
   <header>
-   <span class="logo">CHAT</span><span id="status">OFFLINE</span>
+   <span class="logo">Chat</span><span id="status">Offline</span>
+   <button class="brainbtn" title="Show or hide the black hole">Black hole</button>
    <select id="think" title="How long Qwen4 thinks before answering"></select>
    <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
    <button id="lists" title="To-dos, memory and notes">Lists</button>
@@ -427,22 +641,30 @@
  <!-- SETTINGS -->
  <section class="page" id="p-settings"><div class="sset">
   <h1>Settings</h1>
-  <div class="sec">CONNECTIONS</div>
+  <div class="sec">Connections</div>
   <div class="srow" style="--c:var(--cal)"><div class="g"><div class="t">Google Calendar &amp; Gmail</div><div class="s" id="gsub"></div></div><button id="google">Google</button></div>
   <div class="srow" style="--c:var(--due)"><div class="g"><div class="t">Canvas</div><div class="s">Read-only: assignments, grades, announcements</div></div><button id="canvas">Canvas</button></div>
-  <div class="sec">QWEN4</div>
+  <div class="sec">Qwen4</div>
+  <div class="srow" style="--c:var(--todo)"><div class="g"><div class="t">Qwen4</div><div class="s" id="q4sub"></div></div><button class="main" id="q4on" hidden>Turn Qwen4 on</button></div>
   <div class="srow"><div class="g"><div class="t">Screen Solve (Ctrl+Alt+A)</div><div class="s">How it reads your screen</div></div>
    <select id="imgmode"><option value="ocr">Text only (OCR) · fast</option><option value="image">Image model · sees pictures</option></select></div>
   <div class="srow" style="--c:var(--ppl)"><div class="g"><div class="t">About me</div><div class="s">Permanent facts about you the Secretary always knows</div></div><button id="aboutbtn">Edit</button></div>
-  <div class="sec">AUTOPILOT</div>
+  <div class="sec">Autopilot</div>
   <iframe id="apframe" data-src="/autopilot" title="Autopilot settings"></iframe>
-  <div class="sec">HOTKEYS</div>
+  <div class="sec">Shortcut keys</div>
   <div id="kset" class="sset"></div>
-  <div class="sec">DANGER ZONE</div>
+  <div class="sec">Black hole</div>
+  <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">On other pages</div><div class="s">Home always shows it. On other pages it can sit at the side, small in a corner, or be off.</div></div><select id="bhside"><option value="panel">Side panel</option><option value="mini">Small</option><option value="">Off</option></select></div>
+  <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">Detail on Home</div><div class="s">Full has 80% more points of light. Lighter uses less of the processor.</div></div><select id="bhdetail"><option value="full">Full</option><option value="lighter">Lighter</option></select></div>
+  <div class="sec">Danger zone</div>
   <div class="srow" style="--c:var(--ask)"><div class="g"><div class="t">Delete chat history</div><div class="s">Saved to a file in the Recycle Bin first, so it can be restored</div></div><button id="delchat">Delete history</button></div>
   <div class="srow" style="--c:var(--ask)"><div class="g"><div class="t">Turn off the Secretary</div><div class="s">Stops the app and Qwen4</div></div><button id="quit">Turn off</button></div>
  </div></section>
 </div>
+</div>
+
+<div id="brain" hidden></div>
+<button id="brainback" title="Bring the black hole back">Black hole</button>
 
 <div id="qov" onclick="if (event.target === this) quickClose()"><div class="qb"><div class="qh">
  <button onclick="quickClose()" title="Close (Esc)">✕ Close</button></div><iframe id="qfr" title="Answer"></iframe></div></div>
@@ -484,7 +706,7 @@ const ICONS = {
   approve: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l3 3 5.5-6.5"/>',
   keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/>'};
 const svgIcon = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[k] || "") + "</svg>";
-document.querySelectorAll("#side .ic").forEach(x => x.querySelector("i").innerHTML = svgIcon(x.dataset.p || "keys"));
+$("gear").querySelector("svg").innerHTML = ICONS.settings;
 document.querySelectorAll(".frh .lg").forEach(x => x.innerHTML = svgIcon(x.closest(".page").id.slice(2)));
 function frameTo(p, src) {          // load a URL in a page's frame (Research: a brief, the new-brief form...)
   const f = $("p-" + p).querySelector("iframe");
@@ -508,8 +730,9 @@ function go(p) {
         "/research": "research", "/solve": "solve"})[p] || p;
   if (!PAGES.includes(p)) return;
   page = p;
-  document.querySelectorAll(".ic").forEach(x => x.classList.toggle("on", x.dataset.p === p));
+  topbar(p);
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("on", x.id === "p-" + p));
+  if (window.Brain) Brain.page(p);
   $("p-" + p).querySelectorAll("iframe[data-src]").forEach(f => { if (!f.src) f.src = f.dataset.src; });
   history.replaceState(null, "", "#" + p);
   if (p === "chat") { toBottom(); q.focus(); }
@@ -519,7 +742,37 @@ function go(p) {
   if (p === "email") { mSig = ""; mailTick(true); }
   if (p === "track") { trSig = ""; trackTick(true); }
 }
-document.querySelectorAll(".ic").forEach(x => x.onclick = () => go(x.dataset.p));
+document.querySelectorAll(".mi[data-p]").forEach(x => x.onclick = () => { x.blur(); go(x.dataset.p); });
+// The top bar: the page's name and color, its tabs (Track sits in People, Habits in Inbox), and the right buttons
+const PCOLOR = {today:"--gold", chat:"--chat", inbox:"--due", habits:"--due", approve:"--gold", email:"--mail", people:"--ppl", track:"--ppl", research:"--res", solve:"--solve", images:"--img", settings:"--mid"};
+const PNAME = {chat:"Chat", inbox:"Inbox", habits:"Inbox", approve:"Approve", email:"Email", people:"People", track:"People", research:"Research", solve:"Screen Solve", images:"Images", settings:"Settings"};
+const PTABS = {inbox:[["Found for you", "inbox"], ["Habits", "habits"]], people:[["People", "people"], ["Track", "track"]]}, PARENT = {habits:"inbox", track:"people"};
+function topbar(p) {
+  const top = PARENT[p] || p; document.body.classList.toggle("home", p === "today"); document.body.style.setProperty("--pc", "var(" + PCOLOR[p] + ")");
+  $("tday").hidden = p !== "today"; $("tname").textContent = PNAME[p] || ""; $("tsub").hidden = p !== "today"; $("details").hidden = p !== "today";
+  $("gear").classList.toggle("on", p === "settings"); document.querySelectorAll(".mi[data-p]").forEach(x => x.classList.toggle("on", x.dataset.p === top));
+  $("tabs").replaceChildren(...(PTABS[top] || []).map(([n, q]) => { const t = document.createElement("button"); t.className = "tab" + (q === p ? " on" : ""); t.textContent = n; t.onclick = () => go(q); return t; }));
+  if (p === "settings" && window.Brain) { $("bhside").value = Brain.side(); $("bhdetail").value = Brain.detail; }
+}
+$("homeb").onclick = () => { $("homeb").blur(); go("today"); };
+$("gear").onclick = () => go("settings");
+$("apill").onclick = () => go("approve");
+$("details").onclick = () => brain("full");
+$("q4").onclick = () => qwenOn() || go("settings");
+$("q4on").onclick = () => qwenOn();
+$("bhside").onchange = () => window.Brain && Brain.setSide($("bhside").value);
+$("bhdetail").onchange = () => window.Brain && Brain.setDetail($("bhdetail").value);
+topbar(page);
+// Esc goes home (after a dialog or panel is closed), and from full size back to where you were. "/" on Today: the ask box
+addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (e.key === "/" && !e.shiftKey && !typing && page === "today") { e.preventDefault(); $("tq").focus(); return; }
+  if (e.key !== "Escape" || typing) return;
+  const open = $("qov").classList.contains("on") || ["keys", "cpanel", "padd", "pdet"].some(i => $(i).classList.contains("open"));
+  if (open) return;
+  if (window.Brain && Brain.size() === "full") return Brain.show("back");
+  if (page !== "today") go("today");
+}, true);
 addEventListener("message", e => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.close) { if ($("qov").classList.contains("on")) quickClose(); return; }      // Close / Esc in an answer panel
@@ -597,24 +850,33 @@ function renderSide(st) {
   sec("Memory", st.memories, [["✕", "delete"]]);
   sec("Notes", st.notes, [["✕", "delete"]]);
 }
-function modelChip(m) {             // Today: is Qwen4 ready? (loading takes about a minute, warming a few seconds)
-  const c = $("tmodel"), bar = $("tmbar"), t = m.secs || 0, mmss = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
-  const [txt, col, busy] =
-      m.status === "ready" && !m.warming ? ["● Qwen4 ready", "var(--todo)", false]
-    : m.status === "ready" ? ["◐ Qwen4 warming up · first reply is slower", "var(--due)", true]
-    : m.status === "loading" ? ["◌ Loading Qwen4 · " + mmss, "var(--due)", true]
-    : m.status === "paused" ? ["Ⅱ Qwen4 paused (Image maker on)", "var(--cal)", false]
-    : m.status === "error" ? ["✕ Qwen4 error: " + (m.detail || "see logs"), "var(--ask)", false]
-    : ["○ Qwen4 off", "#888", false];
-  c.textContent = txt; c.style.setProperty("--c", col); c.classList.toggle("busy", busy); c.title = m.detail || "";
+function modelChip(m) {             // Qwen4 button in the top bar (loading takes about a minute, warming a few seconds)
+  const c = $("tmodel"), btn = $("q4"), bar = $("tmbar"), t = m.secs || 0, mmss = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+  const [txt, col, sub] =
+      m.status === "ready" && !m.warming ? ["Qwen4 ready", "--todo", "Running."]
+    : m.status === "ready" ? ["Qwen4 warming up", "--due", "Warming up: the first reply is slower."]
+    : m.status === "loading" ? ["Qwen4 starting · " + mmss, "--due", "Starting, about a minute."]
+    : m.status === "paused" ? ["Qwen4 paused · Turn on", "--gold", "Paused so the image maker can use the graphics card."]
+    : m.status === "error" ? ["Qwen4 error", "--bad", "Error: " + (m.detail || "see logs")]
+    : ["Qwen4 off", "--dim", "Off."];
+  c.textContent = txt; btn.style.setProperty("--qc", "var(" + col + ")"); btn.classList.toggle("off", m.status === "paused");
+  btn.title = m.status === "paused" ? "Qwen4 is paused for the image maker. Press to turn the image maker off and bring Qwen4 back." : m.detail || "Qwen4 settings";
+  $("q4sub").textContent = sub; $("q4on").hidden = m.status !== "paused"; qwenPaused = m.status === "paused";
   bar.classList.toggle("on", m.status === "loading" || (m.status === "ready" && m.warming));
   bar.firstChild.style.width = (m.status === "loading" ? Math.min(95, t / 70 * 100) : 97) + "%";
+}
+let qwenPaused = false;
+function qwenOn() {                 // turn the image maker off, which brings Qwen4 back (same switch as on the Images page)
+  if (!qwenPaused) return false;
+  $("tmodel").textContent = "Turning Qwen4 on…"; qwenPaused = false;
+  post("/api/images/mode", {on: false}).then(r => { if (r && r.ok === false) alert(r.error); refresh(); });
+  return true;
 }
 function renderTop(st) {
   const s = $("status"), m = st.model;
   s.className = m.status === "ready" ? "ready" : "";
-  s.textContent = m.status === "ready" ? (m.warming ? "QWEN4 · WARMING UP · FIRST REPLY IS SLOWER" : "QWEN4 · READY")
-               : m.status === "loading" ? "QWEN4 · LOADING" : m.status === "paused" ? "QWEN4 · PAUSED (IMAGE MAKER ON)" : m.status === "error" ? "ERROR · " + m.detail : "OFFLINE";
+  s.textContent = m.status === "ready" ? (m.warming ? "Qwen4 warming up · first reply is slower" : "Qwen4 ready")
+               : m.status === "loading" ? "Qwen4 loading" : m.status === "paused" ? "Qwen4 paused (image maker on)" : m.status === "error" ? "Error · " + m.detail : "Offline";
   const sel = $("think");
   if (!sel.options.length) for (const l of st.reasoning.levels) {
     const o = document.createElement("option"); o.value = l; o.textContent = "Think: " + (st.reasoning.names[l] || l);
@@ -625,7 +887,7 @@ function renderTop(st) {
 let actSig = "", googleState = null;
 function approvalCard(a) {
   const c = document.createElement("div"); c.className = "card";
-  const k = document.createElement("div"); k.className = "k"; k.textContent = "NEEDS YOUR APPROVAL";
+  const k = document.createElement("div"); k.className = "k"; k.textContent = "Needs your approval";
   const s = document.createElement("div"); s.className = "s"; s.textContent = a.summary;
   const pre = document.createElement("pre"); pre.textContent = a.details || "";
   const row = document.createElement("div"); row.className = "row";
@@ -645,6 +907,8 @@ function renderApprovals(st) {
   if (stick) toBottom();
   const box = $("approvals"); box.textContent = "";
   $("apn").textContent = st.actions.length ? String(st.actions.length) : "";
+  $("apc").textContent = st.actions.length || ""; $("apill").classList.toggle("zero", !st.actions.length);
+  if (window.Brain) Brain.counts({approve: st.actions.length});
   if (!st.actions.length) box.append(Object.assign(document.createElement("div"), {className: "none", textContent: "Nothing waiting for approval."}));
   for (const a of st.actions) box.append(approvalCard(a));
 }
@@ -697,6 +961,7 @@ function renderAutopilot(st) {
   $("ibn").textContent = n ? String(n) : "";
   $("ppn").textContent = st.people_needs ? String(st.people_needs) : "";
   $("emn").textContent = st.mail_needs ? String(st.mail_needs) : "";
+  if (window.Brain) Brain.counts({inbox: n, email: st.mail_needs || 0, people: st.people_needs || 0});
   const paused = a.on && a.paused_until;
   const m = st.model, ready = m.status === "ready" && !m.warming;
   $("sidest").innerHTML = "";
@@ -777,10 +1042,26 @@ setInterval(ibTick, 3000);
 
 // ---------------- Today
 let tFilter = "needs", tData = null, tSig = "";
-const CHIP = {email: ["EMAIL", "--due"], person_same: ["PERSON", "--ppl"], person_followup: ["FOLLOW UP", "--ppl"], schedule_request: ["MEET", "--ask"], event: ["EVENT", "--cal"], deadline: ["DUE", "--due"], task: ["TO-DO", "--todo"]};
+const CHIP = {email: ["Email", "--mail"], person_same: ["Person", "--ppl"], person_followup: ["Follow up", "--ppl"], schedule_request: ["Meet", "--ask"], event: ["Event", "--cal"], deadline: ["Due", "--due"], task: ["To-do", "--todo"]};
+const KC = {needs: "--gold", cal: "--cal", due: "--due", todo: "--todo"};
+const needBtns = it => it.buttons.filter(b => !b.action.startsWith("copy:")).slice(0, 3).map(b =>
+  ibBtn(b.label, async () => { const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) alert(r.text); }, b.main ? "main" : ""));
+const needSub = it => (it.unsure ? "Not sure · " : "") + (it.kind === "schedule_request" ? it.seen : (it.text || it.seen || ""));
+function firstRender(d) {          // the one thing that matters most right now, big, with its own buttons
+  const it = d.needs.items[0], up = d.calendar.today.find(e => !e.past && (e.now || (e.mins != null && e.mins < 120))), dl = d.deadlines.items[0];
+  let k, c, t, s, bs = [];
+  if (it) { [k, c] = CHIP[it.kind] || ["Note", "--mid"]; t = it.title; s = needSub(it); bs = needBtns(it); }
+  else if (up) { k = up.now ? "Happening now" : "Up next"; c = "--cal"; t = up.title; s = up.time + (up.now ? "" : " · in " + up.mins + " min") + (up.end ? " · until " + up.end : ""); }
+  else if (dl && /today|tonight|tomorrow/i.test(dl.left || "")) { k = "Due " + dl.left; c = "--due"; t = dl.title.replace(/^Due:\s*/i, ""); s = dl.when + " · " + dl.from; }
+  else { k = "All clear"; c = "--todo"; t = "Nothing needs you right now"; s = "Ask your Secretary anything below."; }
+  const F = $("first"); F.innerHTML = ""; F.style.setProperty("--c", "var(" + c + ")");
+  const kk = ibEl("div", "k"); kk.append(ibEl("span", "dot"), k); F.append(kk, ibEl("div", "t", t)); if (s) F.append(ibEl("div", "s", s));
+  if (bs.length) { const w = ibEl("div", "bs"); w.append(...bs); F.append(w); }
+  return !!it;
+}
 function row(chip, color, title, sub, buttons, past) {
   const r = ibEl("div", "it" + (past ? " past" : ""));
-  const c = ibEl("span", "chip", chip); c.style.setProperty("--c", "var(" + color + ")");
+  const c = ibEl("span", "chip", chip); r.style.setProperty("--c", "var(" + color + ")");
   const g = ibEl("div", "g"); g.append(ibEl("div", "t", title)); if (sub) g.append(ibEl("div", "s", sub));
   r.append(c, g);
   if (buttons && buttons.length) { const bs = ibEl("div", "bs"); buttons.forEach(b => bs.append(b)); r.append(bs); }
@@ -797,27 +1078,27 @@ function todayRender(d) {
   const dl = d.deadlines.items[0];
   set("due", d.deadlines.n, dl ? dl.title.replace(/^Due:\s*/i, "").slice(0, 30) + " · " + dl.left : "None this week");
   set("todo", d.todos.n, d.todos.n ? (d.todos.due_today ? d.todos.due_today + " due today" : "None due today") : "All done");
+  set("habits", d.needs.habits.length, d.needs.habits.length ? "New habits to keep or skip" : "Habits");
+  document.querySelectorAll(".tile").forEach(t => { t.title = t.querySelector(".d").textContent; });
   document.querySelectorAll(".tile").forEach(t => t.classList.toggle("sel", t.dataset.f === tFilter));
   const sig = JSON.stringify([d, tFilter]); if (sig === tSig) return; tSig = sig;
-  const L = $("llist"); L.innerHTML = "";
+  const skip = firstRender(d), L = $("llist"); L.innerHTML = ""; $("lh").style.setProperty("--c", "var(" + KC[tFilter] + ")");
   $("lh").textContent = {needs: "Needs you", cal: "Calendar today", due: "Deadlines · next 7 days", todo: "To-dos"}[tFilter];
   if (tFilter === "needs") {
     if (d.needs.habits.length) L.append(habitRows(d.needs.habits));
-    for (const it of d.needs.items) {
-      const [chip, col] = CHIP[it.kind] || ["NOTE", "--mid"];
-      const bs = it.buttons.filter(b => !b.action.startsWith("copy:")).slice(0, 3).map(b =>
-        ibBtn(b.label, async () => { const r = await ibPost("/api/inbox/act", {action: b.action}); if (r.ok === false) alert(r.text); }, b.main ? "main" : ""));
-      L.append(row(chip, col, it.title, (it.unsure ? "Not sure · " : "") + (it.kind === "schedule_request" ? it.seen : (it.text || it.seen || "")), bs));
+    for (const it of d.needs.items.slice(skip ? 1 : 0)) {
+      const [chip, col] = CHIP[it.kind] || ["Note", "--mid"];
+      L.append(row(chip, col, it.title, needSub(it), needBtns(it)));
     }
-    if (!d.needs.n) L.append(ibEl("div", "none", "Nothing needs you right now."));
+    if (d.needs.items.length <= (skip ? 1 : 0) && !d.needs.habits.length) L.append(ibEl("div", "none", skip ? "Nothing else needs you." : "Nothing needs you right now."));
   } else if (tFilter === "cal") {
     for (const e of d.calendar.today) L.append(row(e.time, e.kind === "due" ? "--due" : "--cal", e.title, e.end ? "until " + e.end : "", null, e.past));
     if (!d.calendar.today.length) L.append(ibEl("div", "none", d.connected ? "Nothing on your calendar today." : "Connect Google in Settings to see your calendar."));
   } else if (tFilter === "due") {
-    for (const x of d.deadlines.items) L.append(row(x.left.toUpperCase() || "DUE", "--due", x.title.replace(/^Due:\s*/i, ""), x.when + " · " + x.from));
+    for (const x of d.deadlines.items) L.append(row(x.left || "Due", "--due", x.title.replace(/^Due:\s*/i, ""), x.when + " · " + x.from));
     if (!d.deadlines.items.length) L.append(ibEl("div", "none", "No deadlines in the next 7 days."));
   } else {
-    for (const t of d.todos.items) L.append(row("TO-DO", "--todo", t.text, t.due ? "Due " + t.due : "",
+    for (const t of d.todos.items) L.append(row("To-do", "--todo", t.text, t.due ? "Due " + t.due : "",
       [ibBtn("Done ✓", () => post("/api/note", {id: t.id, action: "done"}), "go")]));
     if (!d.todos.items.length) L.append(ibEl("div", "none", "No to-dos. Ask in chat to add one."));
   }
@@ -826,17 +1107,22 @@ function todayRender(d) {
   for (const e of up) R.append(row(e.time, e.kind === "due" ? "--due" : "--cal", e.title,
       e.now ? "happening now" : e.mins != null && e.mins < 120 ? "in " + e.mins + " min" : e.end ? "until " + e.end : ""));
   if (!up.length) R.append(ibEl("div", "none", d.connected ? "Nothing else on your calendar today." : "Connect Google in Settings to see your calendar."));
+  const X = $("xlist"); X.innerHTML = "";          // wide windows only: deadlines and to-dos side by side with the rest
+  for (const x of d.deadlines.items) X.append(row(x.left || "Due", "--due", x.title.replace(/^Due:\s*/i, ""), x.when + " · " + x.from));
+  for (const t of d.todos.items) X.append(row("To-do", "--todo", t.text, t.due ? "Due " + t.due : "", [ibBtn("Done ✓", () => post("/api/note", {id: t.id, action: "done"}), "go")]));
+  if (!X.children.length) X.append(ibEl("div", "none", "No deadlines or to-dos."));
 }
 async function todayTick() { if (page !== "today") return;
   try { tData = await (await fetch("/api/today")).json(); todayRender(tData); } catch (e) {} }
 setInterval(todayTick, 5000);
-document.querySelectorAll(".tile").forEach(t => t.onclick = () => { tFilter = t.dataset.f; if (tData) todayRender(tData); });
+document.querySelectorAll(".tile").forEach(t => { t.onclick = () => { if (t.dataset.f === "habits") return go("habits"); tFilter = t.dataset.f; if (tData) todayRender(tData); };
+  t.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.click(); } }; });
 $("tf").onsubmit = e => { e.preventDefault(); const t = $("tq").value.trim(); if (!t) return;
   $("tq").value = ""; go("chat"); q.value = t; $("f").requestSubmit(); };
 
 // ---------------- Hotkeys cheat sheet
 const HOTKEYS = [
-  ["Alt+`", "Shortcut wheel", "Hold it, move toward a choice, let go: every action in one round menu", "--res"],
+  ["Alt+`", "Shortcut wheel", "Hold it, move toward a choice, let go: every action in one round menu", "--gold"],
   ["Ctrl+Alt+W", "Read this window", "Autopilot checks the window in front right now", "--ask"],
   ["Ctrl+Alt+P", "Who is this?", "Highlight a name: shows what you know about them", "--ppl"],
   ["Ctrl+Alt+A", "Screen Solve", "Reads your screen and solves / answers what's on it", "--cal"],
@@ -926,10 +1212,10 @@ async function mailTick(force) {
     const top = ibEl("div", "top"); top.append(ibEl("span", "mwho", e.sender || e.sender_email), ibEl("span", "when", mAgo(e.ts))); c.append(top);
     c.append(ibEl("div", "sj", e.subject)); if (e.summary && e.summary !== e.subject) c.append(ibEl("div", "sm", e.summary));
     const ch = ibEl("div", "chips");
-    if (e.urgent) ch.append(ibEl("span", "chip u", "URGENT" + (e.why ? " · " + e.why.toUpperCase() : "")));
-    if (e.draft_id) ch.append(ibEl("span", "chip d", "DRAFT IN GMAIL"));
-    else if (e.needs_reply) ch.append(ibEl("span", "chip", "NEEDS REPLY"));
-    if (e.category) ch.append(ibEl("span", "chip", e.category.toUpperCase()));
+    if (e.urgent) ch.append(ibEl("span", "chip u", "Urgent" + (e.why ? " · " + e.why : "")));
+    if (e.draft_id) ch.append(ibEl("span", "chip d", "Draft in Gmail"));
+    else if (e.needs_reply) ch.append(ibEl("span", "chip", "Needs reply"));
+    if (e.category) ch.append(ibEl("span", "chip", e.category));
     ch.append(ibEl("span", "sp"));
     const act = a => ibPost("/api/inbox/act", {action: "mail:" + a + ":" + e.id}).then(() => mailTick(true));
     ch.append(ibBtn("Open", () => act("open")));
@@ -972,7 +1258,7 @@ setInterval(() => mailTick(false), 5000);
 
 // ---------------- People (purple)
 let pFilter = "all", pTag = "", pSig = "", pOpenId = null;
-const PCOL = ["#b48cff", "#ff8fb1", "#7fd1ff", "#ffcf6b", "#7ee2a8", "#ff9e7a", "#a3b4ff", "#f7a8ff"];
+const PCOL = ["#c0abea", "#f2a7c3", "#8fb9ec", "#f0b878", "#92cfa8", "#eba68f", "#a9b5ee", "#8fd0c8"];
 const pColor = n => PCOL[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % PCOL.length];
 const pInit = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
 function pAv(p, big) { const a = ibEl("div", "av", p.photo && big ? "" : pInit(p.name)); a.style.setProperty("--c", pColor(p.name));
@@ -1001,7 +1287,7 @@ async function peopleTick(force) {
   for (const p of d.people) {
     const c = ibEl("div", "pc"), hd = ibEl("div", "hd"), g = ibEl("div", "");
     g.append(ibEl("div", "nm", (p.important ? "⭐ " : "") + p.name), ibEl("div", "sb", p.sub || p.met || ""));
-    hd.append(pAv(p), g); if (p.followup) hd.append(ibEl("span", "fl", "FOLLOW UP"));
+    hd.append(pAv(p), g); if (p.followup) hd.append(ibEl("span", "fl", "Follow up"));
     c.append(hd);
     if (p.met && p.sub) c.append(ibEl("div", "br", "Met at " + p.met));
     const br = p.brief.filter(x => !/^Met at/.test(x)); if (br.length) c.append(ibEl("div", "br", br.join(" · ")));
@@ -1110,7 +1396,7 @@ function renderSwitch(st) {     // loading bar while image mode turns on/off (Qw
     el.querySelector(".pt").append(Object.assign(document.createElement("div"), { className: "pf" }));
     $("rstrip").prepend(el);
   }
-  el.querySelector(".k").textContent = "SCREEN SOLVE";
+  el.querySelector(".k").textContent = "Screen Solve";
   el.querySelector(".t").textContent = sw.on ? "Switching to the image model" : "Switching back to text only (OCR), full speed";
   let eta = fmtS(sw.elapsed); if (sw.pct >= 8 && sw.pct < 99) eta += " · ~" + fmtS(sw.elapsed * (100 - sw.pct) / sw.pct) + " left";
   el.querySelector(".pct").textContent = Math.floor(sw.pct) + "% · " + eta;
@@ -1131,7 +1417,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
       box.append(el);
     }
     const p = Math.max(0, Math.min(100, +j.progress || 0));
-    el.querySelector(".k").textContent = "RESEARCH #" + j.id;
+    el.querySelector(".k").textContent = "Research #" + j.id;
     el.querySelector(".t").textContent = j.title;
     let eta = j.status === "queued" ? "waiting" : "";
     if (j.elapsed !== undefined) { eta = fmtS(j.elapsed); if (p >= 8 && p < 99) eta += " · ~" + fmtS(j.elapsed * (100 - p) / p) + " left"; }
@@ -1142,7 +1428,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
 }
 async function refresh() {
   try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
-  catch (e) { $("status").className = ""; $("status").textContent = "APP NOT RESPONDING"; $("sidest").textContent = "App not responding"; }
+  catch (e) { $("status").className = ""; $("status").textContent = "App not responding"; $("sidest").textContent = "App not responding"; }
 }
 async function post(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -1221,6 +1507,23 @@ $("delchat").onclick = async () => {
 };
 $("quit").onclick = async () => { if (!confirm("Turn off the Secretary and Qwen4?")) return;
   await post("/api/quit"); document.body.innerHTML = '<div class="empty">SECRETARY IS OFF · CLOSE THIS WINDOW</div>'; };
+
+// The black hole (brain.js): the whole middle of Today, and on other pages a side panel, a small one, or off (your choice).
+// Only one copy draws at a time, and none while the window is minimized.
+async function brain(size) {
+  if (!window.Brain) {
+    await new Promise((ok, no) => { const t = document.createElement("script"); t.src = "/brain.js"; t.onload = ok; t.onerror = no; document.head.append(t); });
+    Brain.init($("brain"), {approve: () => go("approve"), go: p => go(p), homeSlot: $("hole"), sideSlot: document.body,
+      changed: v => { document.querySelectorAll(".brainbtn:not(#details)").forEach(b => b.classList.toggle("lit", !!v)); document.body.classList.toggle("brainfull", v === "full"); document.body.classList.toggle("brainoff", !v); }});
+    if (lastState) { renderAutopilot(lastState); Brain.counts({approve: lastState.actions.length}); }
+  }
+  if (size === "full") Brain.show("full");
+  else if (size !== undefined && page !== "today") Brain.setSide(size);
+  else Brain.page(page);
+}
+document.querySelectorAll(".brainbtn:not(#details)").forEach(b => b.onclick = () => brain(window.Brain && Brain.size() ? "" : "panel"));
+$("brainback").onclick = () => brain("panel");
+brain();
 
 // Polls only for status and lists; the chat itself streams. Slow poll while idle so nothing redraws.
 (async function loop() {

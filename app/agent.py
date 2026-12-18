@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import canvas, config, db, google, llm, tools
+from . import canvas, config, db, google, llm, monitor, tools
 
 ACADEMIC = """ACADEMIC AND SCIENTIFIC QUESTIONS: the user is an adult university student. Questions about sensitive subjects for study or
 curiosity are normal: answer them factually, neutrally and completely, the way a good encyclopedia or professor would. This includes the
@@ -236,6 +236,7 @@ def handle(text, source="app", job=None):
             reply = TAG_RE.sub("", reply).strip() or reply      # history tag copied into the reply: never shown
             db.add_message("user", text, source, ts=job.get("ts"))
             db.add_message("assistant", reply, source, tools=[tools.LABELS.get(u, u) for u in used])
+            monitor.done()
         job["reply"] = reply
         if re.search(r"\b(i|i'm|im|i've|i'll|my|me|mine|we|our|us)\b", text, re.I):
             memory_q.put((text, reply))
@@ -339,7 +340,8 @@ def _run(text, job, nudge=False):
         for cid, name, args in calls:
             label = tools.LABELS.get(name, name)
             job["now"] = label
-            result = tools.run(name, args)
+            with monitor.tool(name):
+                result = tools.run(name, args)
             if isinstance(result, dict) and result.get("approval_id"):   # a card to Approve: shown right in the chat
                 job.setdefault("approvals", []).append(result["approval_id"])
                 db.kv_set("chat_actions", (db.kv_get("chat_actions", []) or [])[-49:] + [result["approval_id"]])

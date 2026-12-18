@@ -190,6 +190,12 @@ def _own_hwnd():
     return MAIN["hwnd"]
 
 
+def minimized():
+    """True while the app window is minimized (the Brain panel stops drawing then)."""
+    import ctypes
+    return bool(MAIN["hwnd"]) and bool(ctypes.windll.user32.IsIconic(MAIN["hwnd"]))
+
+
 def _taskbar_identity(hwnd):
     """Give the window the Secretary icon and a taskbar id, and say how to start it again, so "Pin to taskbar" on it
     makes one pinned icon that opens the Secretary (instead of a generic Python one)."""

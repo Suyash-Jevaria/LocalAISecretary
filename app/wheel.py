@@ -108,6 +108,8 @@ CreateSolidBrush = _f(g32, "CreateSolidBrush", H, wt.DWORD)
 CreatePen = _f(g32, "CreatePen", H, ctypes.c_int, ctypes.c_int, wt.DWORD)
 Pie = _f(g32, "Pie", wt.BOOL, H, *[ctypes.c_int] * 8)
 Ellipse = _f(g32, "Ellipse", wt.BOOL, H, *[ctypes.c_int] * 4)
+Arc = _f(g32, "Arc", wt.BOOL, H, *[ctypes.c_int] * 8)
+GetStockObject = _f(g32, "GetStockObject", H, ctypes.c_int)
 SetBkMode = _f(g32, "SetBkMode", ctypes.c_int, H, ctypes.c_int)
 SetTextColor = _f(g32, "SetTextColor", wt.DWORD, H, wt.DWORD)
 CreateFontW = _f(g32, "CreateFontW", H, *[ctypes.c_int] * 5, *[wt.DWORD] * 8, wt.LPCWSTR)
@@ -135,7 +137,11 @@ def _rgb(hexcolor):
 
 
 KEY = _rgb("#010203")                 # the see-through color (layered window color key)
-PANEL, CENTER, INK, MID, DIM, DARK = (_rgb(c) for c in ("#2a3240", "#0e1116", "#e9edf2", "#9aa4b0", "#5d6672", "#0a0c10"))
+# v4 look: solid near-black, hairlines, thin warm text, one small soft dot per action, gold only on the one you point at
+PANEL, CENTER, INK, MID, DIM, DARK = (_rgb(c) for c in ("#08090b", "#08090b", "#f3ede4", "#b9b2a8", "#5d5852", "#000000"))
+HAIR, EDGE, GOLD, GOLDBG, GOLDLINE, HOTINK, RING = (_rgb(c) for c in ("#1f1e1e", "#3a3631", "#ffd9a8", "#13100b", "#6b5432", "#fff0dc", "#f3dcb8"))
+SOFT = {"summarize": "#a9b5ee", "explain": "#8fd0c8", "define": "#c9b0ea", "research": "#9fc0f0", "chat": "#ffd9a8", "person": "#c0abea",
+        "event": "#8fb9ec", "draft": "#eba68f", "remember": "#92cfa8", "watch": "#b9b2a8", "solve": "#e6d48a"}
 
 _lock = threading.Lock()              # one wheel at a time
 _CUR = [None]                         # the open session (the window procedure looks here)
@@ -431,10 +437,15 @@ class _Session:
             r = mi.rcWork
             s.cx = min(max(s.ox, r.left + half), r.right - half)
             s.cy = min(max(s.oy, r.top + half), r.bottom - half)
-        s.f_icon = s._obj(CreateFontW(-round(18 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe MDL2 Assets"))
-        s.f_label = s._obj(CreateFontW(-round(12.5 * k), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"))
-        s.f_small = s._obj(CreateFontW(-round(11 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"))
-        s.pen = s._obj(CreatePen(0, max(2, round(3 * k)), CENTER))  # dark lines between slices and round the edge
+        face = "Segoe UI Variable Display"                         # thin, like the app (Windows 11 font; Windows falls back to Segoe UI)
+        s.f_label = s._obj(CreateFontW(-round(13 * k), 0, 0, 0, 300, 0, 0, 0, 1, 0, 0, 5, 0, face))
+        s.f_hot = s._obj(CreateFontW(-round(13 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face))
+        s.f_small = s._obj(CreateFontW(-round(11 * k), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face))
+        s.pen = s._obj(CreatePen(0, max(1, round(k)), HAIR))         # hairlines between slices
+        s.pen_edge = s._obj(CreatePen(0, max(1, round(k)), EDGE))    # the outer edge
+        s.pen_gold = s._obj(CreatePen(0, max(2, round(1.6 * k)), GOLD))   # the edge of the slice you point at
+        s.pen_disk = s._obj(CreatePen(0, max(1, round(k)), GOLDLINE))    # the tiny black hole in the middle
+        s.pen_ring = s._obj(CreatePen(0, max(1, round(1.2 * k)), RING))
         s.ms["setup"] = round((time.perf_counter() - s.t0) * 1000, 1)
         _register()
         s.hwnd = CreateWindowExW(0x00080000 | 0x8 | 0x80 | 0x08000000,  # LAYERED|TOPMOST|TOOLWINDOW|NOACTIVATE
@@ -488,31 +499,45 @@ class _Session:
     def _draw(s, dc):
         W, R, r0, c, k = s.W, s.R, s.r0, s.W // 2, s.k
         FillRect(dc, ctypes.byref(wt.RECT(0, 0, W, W)), s._brush(KEY))
-        old_pen, old_brush = SelectObject(dc, s.pen), SelectObject(dc, s._brush(PANEL))
+        old_pen, old_brush = SelectObject(dc, s.pen_edge), SelectObject(dc, s._brush(PANEL))
+        Ellipse(dc, c - R, c - R, c + R, c + R)                     # solid black disc with a fine edge
+        SelectObject(dc, s.pen)
         step = 2 * math.pi / s.n
         pt = lambda a, r: (c + round(r * math.sin(a)), c - round(r * math.cos(a)))    # clockwise from the top
         for i, it in enumerate(s.items):
             a = i * step
-            SelectObject(dc, s._brush(_rgb(it.get("color") or "#4da3ff") if i == s.sel else PANEL))
-            Pie(dc, c - R, c - R, c + R, c + R, *pt(a + step / 2, 2 * R), *pt(a - step / 2, 2 * R))
+            SelectObject(dc, s._brush(GOLDBG if i == s.sel else PANEL))
+            Pie(dc, c - R + 1, c - R + 1, c + R - 1, c + R - 1, *pt(a + step / 2, 2 * R), *pt(a - step / 2, 2 * R))
+        if 0 <= s.sel < s.n:                                        # gold edge on the slice you point at
+            a, g = s.sel * step, R - round(2 * k)
+            SelectObject(dc, s.pen_gold)
+            Arc(dc, c - g, c - g, c + g, c + g, *pt(a + step / 2 - .03, 2 * R), *pt(a - step / 2 + .03, 2 * R))
+        SelectObject(dc, s.pen)
         SelectObject(dc, s._brush(CENTER))
         Ellipse(dc, c - r0, c - r0, c + r0, c + r0)
+        SelectObject(dc, s.pen_disk)                                # tiny black hole: a thin gold disk and a dark core
+        SelectObject(dc, GetStockObject(5))                         # NULL_BRUSH
+        rx, ry = round(20 * k), round(5 * k)
+        Ellipse(dc, c - rx, c - ry - round(3 * k), c + rx, c + ry - round(3 * k))
+        SelectObject(dc, s.pen_ring)
+        SelectObject(dc, s._brush(DARK))
+        h = round(7 * k)
+        Ellipse(dc, c - h, c - h - round(3 * k), c + h, c + h - round(3 * k))
         SetBkMode(dc, 1)                                            # TRANSPARENT
         rm = (r0 + R) / 2 + 4 * k
         lw = min(round(104 * k), round(2 * rm * math.sin(step / 2) + 26 * k))
         no_text = s.grabbed.is_set() and not s.text
+        SelectObject(dc, GetStockObject(8))                         # NULL_PEN: the dots have no outline
         for i, it in enumerate(s.items):
             x, y = pt(i * step, rm)
             hi, dim = i == s.sel, no_text and it.get("needs_text")
-            icon = it.get("icon") or ""
-            icon = ICONS.get(icon, icon if len(icon) == 1 else "")
-            if icon:
-                SelectObject(dc, s.f_icon)
-                SetTextColor(dc, DARK if hi else DIM if dim else _rgb(it.get("color") or "#4da3ff"))
-                DrawTextW(dc, icon, -1, ctypes.byref(wt.RECT(x - lw // 2, y - round(24 * k), x + lw // 2, y - round(2 * k))), DT)
-            SelectObject(dc, s.f_label)
-            SetTextColor(dc, DARK if hi else DIM if dim else INK)
-            top = y if icon else y - round(9 * k)
+            soft = SOFT.get(it.get("icon") or "") or it.get("color") or "#b9b2a8"
+            d = round(3.4 * k)
+            SelectObject(dc, s._brush(DIM if dim else _rgb(soft)))
+            Ellipse(dc, x - d, y - round(13 * k) - d, x + d, y - round(13 * k) + d)
+            SelectObject(dc, s.f_hot if hi else s.f_label)
+            SetTextColor(dc, HOTINK if hi else DIM if dim else MID)
+            top = y - round(3 * k)
             DrawTextW(dc, str(it.get("label") or it.get("id")), -1,
                       ctypes.byref(wt.RECT(x - lw // 2, top, x + lw // 2, top + round(18 * k))), DT | 0x8000)
         SelectObject(dc, s.f_small)
@@ -524,6 +549,6 @@ class _Session:
         else:
             n = len(s.text.split())
             mid = "No text" if not n else f"{n} word" + ("s" if n != 1 else "")
-        DrawTextW(dc, mid, -1, ctypes.byref(wt.RECT(c - r0, c - r0, c + r0, c + r0)), DT)
+        DrawTextW(dc, mid, -1, ctypes.byref(wt.RECT(c - r0, c + round(6 * k), c + r0, c + r0 - round(4 * k))), DT)
         SelectObject(dc, old_pen)
         SelectObject(dc, old_brush)

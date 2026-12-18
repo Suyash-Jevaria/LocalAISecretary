@@ -9,9 +9,11 @@ Its headline feature is **🩷 Autopilot**: it reads what's on your screen as yo
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 3.3.3** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-333) · [Install](#install) · [Safety](#safety)
+**Version 4** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-4) · [Install](#install) · [Safety](#safety)
 
-> Screenshots use made-up demo data.
+<img src="docs/img/home.jpg" alt="The Secretary's new Home: a black hole with your pages orbiting it" width="100%">
+
+> Screenshots use made-up demo data. Some older pictures further down still show the look from version 3.
 
 ---
 
@@ -53,6 +55,19 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 4
+
+Version 4 gives the whole app a new look. It's the same Secretary with the same features, and every change still waits for your Approve click.
+
+- **A calm, dark new look.** Near-black background, thin type and thin lines instead of boxes. Soft gold is the one accent, and every page has its own pastel color.
+- **No left menu.** A thin bar runs across the top of every page: a small **black hole** (click it for Home, hover it for a menu of every page with counts), the page name with its tabs, a gold **Approve** button with a count, the Qwen4 status, **Details** and Settings.
+- **A new Home.** Today is now a galaxy. Your tools sit in the glowing disk around the black hole, and your pages orbit it as little planets. Each planet has one moon for every item waiting. Click a planet to open its page. Under it: the one thing that matters most right now (with its own buttons), colored number tiles, your lists, and an **Ask your Secretary** box at the bottom. **Esc** goes Home and **/** jumps to the ask box.
+- **Fewer pages.** **Track** is now a tab in **People**, and **Habits** is a tab in **Inbox**.
+- **Qwen4 from any page.** The Qwen4 button shows Ready, Starting or Paused, and **Turn on** restarts it from anywhere.
+- **The black hole on other pages.** A small copy sits in a side panel (small on narrow windows). In **Settings → Black hole** pick Side panel, Small or Off, and Full or Lighter detail. It draws smoothly while you use the window, drops to 2 frames a second when the window isn't in front, and stops when it's minimized. It uses no graphics card, and Qwen4 runs just as fast with it open (about 40 tokens/s).
+- **The shortcut wheel looks new** (black disc, thin lines, a gold arc on the choice you're on). Same 11 actions, same **Alt+`** key.
+- **Faster Qwen4 on the build PC.** The engine settings were retuned (the first graphics card takes more of the model, a smaller expert cache, and it guesses two words ahead). The Secretary's own jobs took about 28% less time in tests. This needs **llama.cpp b13146 or newer**.
 
 ## ▌What's new in 3.3.3
 
@@ -142,7 +157,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 - It shows where each one came from ("Seen in Slack: can you send me the robot arm video?").
 - Autopilot's status is at the top (watching, paused or off), with **Pause 1 hour**, **Turn off**, **Settings** and **Habits**.
 - New habits it noticed show up here too, with **Keep** or **Skip**.
-- The red number on the sidebar icon counts what's waiting for you.
+- The number next to **Inbox** in the menu counts what's waiting for you.
 
 ## ▌Habits
 
@@ -153,12 +168,12 @@ Autopilot is the part that works **without being asked**, and the main reason to
 - **Wrong**, **Edit** or **Remove** any habit, or type your own: "I don't do anything before 10 AM on weekends".
 - **Learn now** relearns from your calendar right away.
 
-## ▌Today
+## ▌Home (Today)
 
-<img src="docs/img/today.png" alt="Today page" width="100%">
+<img src="docs/img/home.jpg" alt="Home page with demo data" width="100%">
 
-Everything that needs you on one page, color-coded: 🩷 approvals, 🔵 what's next on your calendar, 🟠 deadlines from your calendar, Canvas and email, and 🟢 to-dos. Click a tile to filter. Ask anything from the box at the bottom.
-The chip at the top right shows Qwen4's status: **Loading**, **Warming up** (the first reply is slower), **Ready**, or **Paused** while the Image maker is on.
+Everything that needs you on one page. The black hole galaxy at the top shows your tools and pages (click a planet to open it). Below it: the one thing that matters most right now with its own buttons, then colored tiles for what needs you, what's left today, deadlines, to-dos and habits. Click a tile to filter. Ask anything from the box at the bottom.
+The status at the top right shows Qwen4's state: **Ready**, **Starting**, or **Paused** while the Image maker is on. Press **Turn on** to restart it from any page.
 
 ## ▌Chat
 
@@ -317,11 +332,11 @@ Nothing is sent to an AI service. Google (Gmail, Calendar) and Telegram only see
 
 - Windows 10/11, Python 3.12+, Google Chrome (for PDFs) and the Microsoft Edge WebView2 Runtime (built into Windows 11).
 - NVIDIA GPU(s). Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
-- llama.cpp **b13045 or newer** (CUDA build) and the model files below. They're too big for the repo, so download them separately (about 34 GB in all).
+- llama.cpp **b13146 or newer** (CUDA build) and the model files below. They're too big for the repo, so download them separately (about 34 GB in all).
 
 ## ▌Install
 
-1. Put llama.cpp in `ai\llama\` (Windows CUDA 12.4 build, b13045 or newer, from the [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases)). Copy `llama-server.exe` and name the copy `Secretary AI.exe`.
+1. Put llama.cpp in `ai\llama\` (Windows CUDA 12.4 build, b13146 or newer, from the [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases)). Copy `llama-server.exe` and name the copy `Secretary AI.exe`.
 2. Put the model in `ai\model\`: `Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf` (11.9 GB) from [`oracomputing/Qwen4-35B-A3B-Ora-GGUF`](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF). Only the first file is needed.
    Put `Qwen4-35B-A3B-ngram-Q8_0.gguf` (21.8 GB, from the `ngram\` folder of [`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)) in `ai\model\ngram\`.
    If your file names or GPUs differ, edit `MODEL` and `LLAMA_ARGS` in `app\config.py`.
