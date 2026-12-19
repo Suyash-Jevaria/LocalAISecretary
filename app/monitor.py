@@ -21,6 +21,7 @@ _calls = {}               # call id -> {"req", "start", "first", "ticks"}
 _open = {}                # purpose -> the request being worked on
 _log = []                 # finished requests, newest first
 _chat = {"ctx": 0}        # how full the chat's memory is (tokens)
+_phone = {"in": 0, "out": 0}   # Telegram messages received and sent since the start (counts only, never the text)
 
 
 def _safe(f):
@@ -159,6 +160,13 @@ def done(purpose="chat"):
         _finish(purpose)
 
 
+@_safe
+def phone(way):
+    """A Telegram message came "in" or went "out": the black hole shows it."""
+    with _lock:
+        _phone[way] += 1
+
+
 # ---------------------------------------------------------------- today's totals (numbers only, one small row)
 _day = None
 
@@ -282,6 +290,6 @@ def live():
                "job": _pack(req, now) if req else None, "log": [_pack(r, now) for r in _log],
                "day": {k: d[k] for k in ("read", "cached", "wrote", "best", "first", "hours")},
                "top_tool": max(tools, key=tools.get) if tools else "",
-               "ctx": round(100 * _chat["ctx"] / config.CTX)}
+               "ctx": round(100 * _chat["ctx"] / config.CTX), "phone": dict(_phone)}
     out.update(hardware())
     return out

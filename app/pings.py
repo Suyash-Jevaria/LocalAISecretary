@@ -236,7 +236,7 @@ differently)? Same class/meeting/deadline/plan = same. Different assignment, per
 NEW: {title} ({_day(when) or 'no date'})
 KNOWN:
 {lst}
-JSON only: {{"same": number of the matching KNOWN item, or 0}}""", max_tokens=20, purpose="screen")
+JSON only: {{"same": number of the matching KNOWN item, or 0}}""", max_tokens=20, purpose="autopilot")       # not "screen": that would wipe Autopilot's pre-read instructions
         n = int(r.get("same") or 0)
     except Exception:
         return "unsure", border[0]

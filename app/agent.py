@@ -116,6 +116,16 @@ NEEDS_TOOL_RE = re.compile(r"\b(to-?dos?|to do list|my (list|notes|reminders|eve
                            r"did I (say|mention|ask)|am I free|what'?s on|am I busy|"
                            r"events? (do I|today|tonight|tomorrow|tmrw?|this|next|on))\b", re.I)
 
+# "Add museum trip for Saturday", "can you schedule a call tomorrow at 3": always needs a tool (calendar or notes).
+_DAY = (r"(today|tonight|tomorrow|tmrw?|(mon|tues|wednes|thurs|fri|satur|sun)day|next (week|month)|\d{1,2}(:\d{2})?\s?(am|pm)|"
+        r"\d{1,2}/\d{1,2}|(jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]* \d{1,2})")
+ADD_RE = re.compile(r"^\s*(hey |hi |ok(ay)? |yes |also |and |then |please |pls |(can|could|will|would) (you|u) |i (want|need) you to )*"
+                    r"(add|put|schedule|reschedule|book|block( off| out)?|move|remind me)\b.*\b" + _DAY + r"\b", re.I | re.S)
+
+
+def needs_tool(text):
+    return bool(NEEDS_TOOL_RE.search(text) or ADD_RE.search(text))
+
 
 def history_messages():
     msgs = db.messages(limit=HISTORY_TURNS + HISTORY_BLOCK)
@@ -226,7 +236,7 @@ def handle(text, source="app", job=None):
         with _chat_lock:
             reply, used = _run(text, job)
             fake_ok = lambda r: APPROVAL_CLAIM_RE.search(r) and not job.get("approvals")
-            if (not used and (CLAIM_RE.search(reply) or NEEDS_TOOL_RE.search(text))) or fake_ok(reply):
+            if (not used and (CLAIM_RE.search(reply) or needs_tool(text))) or fake_ok(reply):
                 config.log("chat: no tool ran for a claim / data question; retrying once")
                 job.update(now="🔁 Double-checking with your real data", partial="")
                 reply, used = _run(text, job, nudge=True)
@@ -326,7 +336,7 @@ def _run(text, job, nudge=False):
             msgs.append({"role": "user", "content": "(System: no more tools. Answer the request now using what you found "
                                                     "and what you know. Include the links you used.)"})
         r = llm.chat(msgs, tools=None if last else tools.SCHEMAS, max_tokens=2500, on_text=on_text, on_thinking=on_think,
-                     tool_choice="required" if nudge and i == 0 else None)
+                     tool_choice="required" if i == 0 and (nudge or needs_tool(text)) else None)
         if last or not r["tool_calls"]:
             return r["content"] or "(no answer)", used
         calls = []

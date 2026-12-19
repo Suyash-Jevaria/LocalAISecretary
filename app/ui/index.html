@@ -1427,7 +1427,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderApprovals(st); renderResearch(st); return st; }
+  try { const st = await (await fetch("/api/state")).json(); renderApprovals(st); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderResearch(st); return st; }
   catch (e) { $("status").className = ""; $("status").textContent = "App not responding"; $("sidest").textContent = "App not responding"; }
 }
 async function post(url, body) {
@@ -1439,13 +1439,14 @@ function stream(jobId) {      // the reply appears token by token as Qwen4 write
   const el = msgEl("ai", "", "thinking"); chat.append(el); live = el; toBottom();
   const body = el.querySelector(".body"), meta = el.querySelector(".meta");
   body.classList.add("cursor");
-  let text = "", status = "thinking", steps = [];
+  let text = "", status = "thinking", steps = [], cards = 0;
   const finish = () => { live = null; $("send").disabled = false; q.focus(); };
   const es = new EventSource("/api/stream?job=" + jobId);
   es.onmessage = ev => {
     const d = JSON.parse(ev.data), stick = nearBottom();
     if (d.reset) { text = ""; body.textContent = ""; }
     if (d.t) { text += d.t; body.append(d.t); }
+    if (d.cards > cards) { cards = d.cards; refresh(); }       // a card to Approve was just made: show it now
     if (d.now) { status = plain(d.now); steps = (d.steps || []).map(plain); }
     if (d.elapsed !== undefined && !d.done)
       meta.textContent = [status, ...steps].join(" · ") + " · " + d.elapsed.toFixed(0) + "s · " + (d.tokens || 0) + " tok";
@@ -1529,7 +1530,7 @@ brain();
 (async function loop() {
   const st = await refresh();
   const busy = st && (st.model.status !== "ready" || st.model.warming || (st.research || []).length || (st.image_mode && st.image_mode.switch));
-  setTimeout(loop, busy ? 1500 : 5000);
+  setTimeout(loop, busy ? 1500 : document.hidden ? 5000 : 2000);      // 2 s: new Approve cards show up quickly
 })().then(() => { toBottom(); todayTick(); });
 if (location.hash.length > 1) go(location.hash.slice(1));
 </script></body></html>

@@ -196,6 +196,29 @@ def minimized():
     return bool(MAIN["hwnd"]) and bool(ctypes.windll.user32.IsIconic(MAIN["hwnd"]))
 
 
+def covered():
+    """True while other windows hide the whole app window (the black hole draws slowly then). Looks at 40 spots on it."""
+    import ctypes
+    import ctypes.wintypes as wt
+    hwnd = MAIN["hwnd"]
+    if not hwnd:
+        return False
+    user32 = ctypes.WinDLL("user32")               # its own copy, so these types don't change anyone else's calls
+    user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = [wt.POINT], wt.HWND
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [wt.HWND, wt.UINT], wt.HWND
+    user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+    r = wt.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        return False
+    w, h = r.right - r.left, r.bottom - r.top
+    for i in range(8):
+        for j in range(5):
+            top = user32.WindowFromPoint(wt.POINT(r.left + int(w * (i + .5) / 8), r.top + int(h * (j + .5) / 5)))
+            if top and user32.GetAncestor(top, 2) == hwnd:
+                return False
+    return True
+
+
 def _taskbar_identity(hwnd):
     """Give the window the Secretary icon and a taskbar id, and say how to start it again, so "Pin to taskbar" on it
     makes one pinned icon that opens the Secretary (instead of a generic Python one)."""

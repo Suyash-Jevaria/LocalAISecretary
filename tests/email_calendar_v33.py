@@ -607,12 +607,55 @@ check("an Approve page holds them, scrolls, and has a sidebar button with a coun
 print("== 7g. A chat reply can't claim 'ready for approval' unless a card was really made")
 from app import agent
 check("'Ready for approval ... press Approve' counts as a claim that needs a real card",
-      agent.APPROVAL_CLAIM_RE.search("Ready for approval: Tahoe trip, all-day Sat. Press Approve in the window."))
+      agent.APPROVAL_CLAIM_RE.search("Ready for approval: museum trip, all-day Sat. Press Approve in the window."))
 check("an ordinary answer isn't flagged", not agent.APPROVAL_CLAIM_RE.search("You have 3 events on Saturday."))
 check("the history tag Qwen4 copies is removed from replies",
       agent.TAG_RE.sub("", "It's added.\n[done in that turn: 📅 Calendar]").strip() == "It's added.")
 check("chat-made cards also show in the chat with Approve (not frozen in the footer)",
       'id="chatap"' in chat_sec and "a.chat" in page)
+
+print("== 7h. Approve cards show up fast")
+from app import llm as _llm
+check("add-to-calendar wording goes straight to the tool", all(agent.needs_tool(t) for t in (
+    "Can you add for saturday full day museum trip", "put dentist tomorrow at 3pm", "Add lunch with Sam 12/22",
+    "please schedule a call with Ana next week", "remind me tonight to call mom")))
+check("ordinary chat isn't forced into a tool", not any(agent.needs_tool(t) for t in (
+    "hey how are you", "explain how photosynthesis works", "add more detail to that answer", "write a poem about Saturday")))
+seen, card_at, t0 = [], [], time.time()
+def fake_chat(msgs, tools=None, tool_choice=None, **k):
+    seen.append(tool_choice)
+    if len(seen) == 1:
+        return {"content": "", "tool_calls": [("calendar", {"action": "add", "title": "Fake trip", "start": D10, "all_day": True})]}
+    card_at.append(list(job.get("approvals") or []))          # what the page can already show while the reply is written
+    return {"content": "Ready for approval: Fake trip. Press Approve.", "tool_calls": []}
+real_chat, _llm.chat = getattr(_llm, "chat", None), fake_chat
+real_prefix, agent._prefix = agent._prefix, lambda: [{"role": "system", "content": "fake"}]
+job = agent.new_job("Can you add for saturday full day Fake trip", "app")
+out = agent.handle(job["text"], "app", job)
+check("one pass, tool called first time (no wasted answer + redo)", seen == ["required", None], (seen, out))
+check("the card exists before the reply is written", card_at and len(card_at[0]) == 1, card_at)
+check("and it's marked as made in the chat", card_at and card_at[0] and card_at[0][0] in db.kv_get("chat_actions", []))
+_llm.chat, agent._prefix = real_chat, real_prefix
+srv = open(os.path.join(HERE, "app", "server.py"), encoding="utf-8").read()
+check("the page is told at once, mid-reply", '"cards": len(job.get("approvals")' in srv and "d.cards > cards" in page)
+import threading
+tries = []
+def flaky(item):
+    tries.append(time.time())
+    if len(tries) == 1:
+        raise _llm.Preempted()                                 # a chat message interrupted the read
+    return []
+real_read, spotter.read_snippet = spotter.read_snippet, flaky
+ig = sys.modules.get("app.imagegen") or types.ModuleType("app.imagegen")
+ig.STATE = {"status": "off"}; sys.modules["app.imagegen"] = ig; sys.modules["app"].imagegen = ig
+_llm.PAUSED, _llm.chat_active = {"why": ""}, lambda: False
+_llm.STATE = {"status": "ready", "warming": False}
+flaky_w = spotter.read_snippet
+tries.append(0); threading.Thread(target=spotter.worker, daemon=True).start(); time.sleep(.5); tries.clear()
+spotter._q.put((1, 10**9, {"snippet": "x", "app": "a", "title": "t", "kinds": [], "ts": ""}))
+time.sleep(5)
+check("Autopilot retries ~2 s after a chat, not 20", len(tries) == 2 and tries[1] - tries[0] < 4, tries)
+spotter.read_snippet = real_read
 
 print("== 8. Resources: idle RAM / CPU, old (v3.2 code) vs new")
 old_root = make_root([])

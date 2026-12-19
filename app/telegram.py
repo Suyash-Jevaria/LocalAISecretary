@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-from . import agent, config, db, vault
+from . import agent, config, db, monitor, vault
 
 HELP = ("I'm your Secretary, running on your PC. Ask about your calendar, email, notes and to-dos, have me text someone, "
         "or look things up.\n\n/new - start a fresh conversation\n/memory - what I remember about you\n"
@@ -34,7 +34,10 @@ def api(method, timeout=70, **params):
                                  data=json.dumps(params).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+        res = json.loads(r.read())
+    if method in ("sendMessage", "editMessageText"):
+        monitor.phone("out")
+    return res
 
 
 def clean(text):
@@ -199,7 +202,9 @@ def send_photo(file_path, caption=""):
     req = urllib.request.Request(f"https://api.telegram.org/bot{_cfg()['token']}/sendDocument", data=crlf.join(parts),
                                  method="POST", headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
     with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read())
+        res = json.loads(r.read())
+    monitor.phone("out")
+    return res
 
 
 def _status_msg(mid, text):
@@ -337,6 +342,7 @@ def _handle(upd):
     if cb:
         if str((cb.get("message") or {}).get("chat", {}).get("id")) != chat:
             return
+        monitor.phone("in")
         if (cb.get("data") or "").startswith("img:"):      # "Turn on Image maker" for a waiting photo edit
             pend = PENDING_EDIT.pop(cb["data"][4:], None)
             try:
@@ -417,6 +423,7 @@ def _handle(upd):
         if msg:
             config.log("telegram: ignored a message from another chat")
         return
+    monitor.phone("in")
     text = (msg.get("text") or msg.get("caption") or "").strip()
     doc = msg.get("document") or {}
     photo = (msg.get("photo") or [None])[-1] or (doc if str(doc.get("mime_type", "")).startswith("image/") else None)

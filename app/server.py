@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, state())
         if u.path == "/api/monitor":                  # the Brain panel (names and numbers only)
             return self._send(200, {**monitor.live(), "approve": db.q("SELECT COUNT(*) n FROM actions WHERE status='waiting'", one=True)["n"],
-                                    "model": llm.STATE["status"], "minimized": window.minimized()})
+                                    "model": llm.STATE["status"], "minimized": window.minimized(), "covered": window.covered()})
         if u.path == "/brain.js":
             return self._file("brain.js", "text/javascript; charset=utf-8")
         if u.path == "/api/stats":
@@ -372,9 +372,9 @@ class Handler(BaseHTTPRequestHandler):
                     sent = len(text)
                 s = llm.TRACK.summary(job["started"], purpose="chat")
                 meta = {"now": job["now"], "steps": job["steps"], "tokens": s["live_tokens"] + s["gen_tokens"],
-                        "elapsed": round(time.time() - job["started"], 1)}
+                        "elapsed": round(time.time() - job["started"], 1), "cards": len(job.get("approvals") or [])}
                 if meta != last_meta and int(meta["elapsed"] * 2) != int((last_meta or {}).get("elapsed", -1) * 2) \
-                        or (last_meta and meta["steps"] != last_meta["steps"]):
+                        or (last_meta and (meta["steps"], meta["cards"]) != (last_meta["steps"], last_meta["cards"])):
                     emit(meta)
                     last_meta = meta
                 if job["done"]:

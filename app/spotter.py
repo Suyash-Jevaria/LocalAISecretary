@@ -442,7 +442,7 @@ def worker():
         while imagegen.STATE["status"] != "off" or llm.PAUSED["why"]:
             STATE["status"] = "waiting (Image maker is on)"
             time.sleep(10)
-        for attempt in range(6):
+        for attempt in range(20):                        # each chat message can interrupt a read: keep trying
             try:
                 STATE["status"] = "reading"
                 found = _merge(read_snippet(item))
@@ -463,7 +463,9 @@ def worker():
                 break
             except llm.Preempted:
                 STATE["status"] = "waiting (you're chatting)"
-                time.sleep(20)
+                time.sleep(2)
+                while llm.chat_active():                 # go on right after the chat, not a fixed 20 s later
+                    time.sleep(1)
             except Exception as e:
                 config.log("autopilot spotter:", type(e).__name__, e)
                 time.sleep(30)
