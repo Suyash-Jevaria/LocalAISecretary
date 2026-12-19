@@ -321,7 +321,7 @@ input, textarea { font:400 16px/1.5 var(--sans); color:var(--ink); background:no
 /* Today, the home screen: the black hole in the middle, the one thing that matters under it, the rest around it */
 #p-today { overflow-y:auto; padding:0 40px 20px; }
 .pill { margin-left:auto; color:#ffdcae; background:var(--goldbg); border-color:var(--goldline); border-radius:999px; padding:7px 16px; } .pill:hover { color:#fff; border-color:var(--gold); }
-.hole { flex:none; height:clamp(270px, 47vh, 720px); margin:0 -40px; position:relative; } .hole iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+.hole { --tail:clamp(90px, 15vh, 190px); flex:none; height:calc(clamp(270px, 47vh, 720px) + var(--tail)); margin:0 -40px calc(-1 * var(--tail)); position:relative; z-index:0; } .tscroll > :not(.hole) { position:relative; z-index:1; } .hole iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
 .first { flex:none; text-align:center; padding:0 0 26px; } .first .k { display:inline-flex; align-items:center; gap:10px; color:var(--mid); font-size:15px; } .first .k .dot { width:8px; height:8px; }
 .first .t { font-weight:300; font-size:clamp(30px, 3.9cqw, 52px); line-height:1.14; letter-spacing:-.022em; margin:6px 0 8px; text-wrap:balance; } .first .s { color:var(--mid); font-size:16px; max-width:70ch; margin:0 auto; text-wrap:pretty; } .first .bs { display:flex; justify-content:center; gap:10px; margin-top:18px; flex-wrap:wrap; } .first .bs button { padding:9px 20px; font-size:15px; }
 .tiles { display:flex; justify-content:center; gap:40px; flex:none; padding-bottom:16px; flex-wrap:wrap; } .tile { display:flex; align-items:baseline; gap:9px; color:var(--mid); font-size:15px; background:none; border:0; border-radius:4px; padding:0 0 6px; position:relative; } .tile .v { font-weight:300; font-size:28px; line-height:1; color:var(--ink); font-variant-numeric:tabular-nums; } .tile:hover { color:var(--ink); }
@@ -399,7 +399,7 @@ body:not(.home) #ttl::before { content:""; display:inline-block; width:9px; heig
 body.brainfull #main { display:none; } body.brainfull #pages { display:block; }
 #brainback { background:var(--bg); color:var(--mid); border-color:var(--line2); }
 #top .brainbtn { border-color:transparent; } #top .brainbtn:hover { border-color:var(--line2); }
-.homeb { background:none; } .pill.zero { color:var(--mid); background:none; border-color:var(--line2); } .pill.zero .w, .pill.zero b { display:none; }
+.homeb { background:none; } .pill.zero { color:var(--mid); background:none; border-color:var(--line2); } .pill.zero .w, .pill.zero .nz, .pill.zero b, .pill:not(.zero) .z { display:none; }
 #menu .mi .n { color:var(--mid); } #menu .mi .n:empty { display:none; }
 #sidest { margin:6px 0 0; padding:10px 12px 4px; border-top:1px solid var(--line); text-align:left; font-size:13px; color:var(--dim); line-height:1.5; }
 #sidest b { display:block; font-weight:400; font-size:13px; }
@@ -502,7 +502,7 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
  </div></div>
  <h1 id="ttl"><span id="tday">Today</span><span id="tname"></span></h1><span id="tsub"><span id="tdate"></span></span><div class="tabs" id="tabs"></div><span class="sp"></span>
  <span id="tap" hidden></span>
- <button class="pill zero" id="apill" title="Calendar adds and email drafts wait here until you press Approve"><b id="apc"></b><span class="w"> waiting for your</span> Approve</button>
+ <button class="pill zero" id="apill" title="Calendar adds and email drafts wait here until you press Approve"><b id="apc"></b><span class="w"> waiting</span><span class="nz"> for approval</span><span class="z">Approve</span></button>
  <button class="q4" id="q4"><span class="dot"></span><span id="tmodel">Qwen4</span></button>
  <button class="brainbtn" id="details" title="The black hole full size, with Qwen4's numbers">Details</button>
  <button class="gear" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>

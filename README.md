@@ -1,15 +1,15 @@
 <p align="center"><img src="docs/img/banner.svg" alt="Secretary: a private AI secretary for Windows" width="100%"></p>
 
 <p align="center">
-  🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🩷 <b>Needs you</b>
+  🔵 <b>Calendar</b> &nbsp;·&nbsp; 🟠 <b>Deadlines &amp; email</b> &nbsp;·&nbsp; 🟢 <b>To-dos &amp; tracking</b> &nbsp;·&nbsp; 🟣 <b>People</b> &nbsp;·&nbsp; 🔴 <b>Needs you</b>
 </p>
 
 A private AI secretary for Windows. The AI (Qwen4) runs on your own PC, and your chats, email, notes and people stay there too.
-Its headline feature is **🩷 Autopilot**: it reads what's on your screen as you work and notices the plans, deadlines and promises hidden in your chats and pages, then offers to handle them with one click.
+Its headline feature is **Autopilot**: it reads what's on your screen as you work and notices the plans, deadlines and promises hidden in your chats and pages, then offers to handle them with one click.
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 4** · [Autopilot](#-autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-4) · [Install](#install) · [Safety](#safety)
+**Version 4.0.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-401) · [Install](#install) · [Safety](#safety)
 
 <img src="docs/img/home.jpg" alt="The Secretary's new Home: a black hole with your pages orbiting it" width="100%">
 
@@ -17,7 +17,7 @@ It also keeps your calendar and inbox under control, remembers the people you me
 
 ---
 
-## ▌🩷 Autopilot in 20 seconds
+## ▌Autopilot in 20 seconds
 
 You're chatting on Discord and a friend writes **"are you free thursday after 3 to go over the lab report?"**
 
@@ -30,7 +30,7 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 
 <img src="docs/img/inbox.png" alt="Autopilot finds in the Inbox" width="100%">
 
-[How Autopilot works →](#-autopilot)
+[How Autopilot works →](#autopilot)
 
 ---
 
@@ -38,7 +38,7 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 
 | | Feature | In short |
 |---|---|---|
-| 🩷 | [**Autopilot**](#-autopilot) ⭐ | The headline feature. Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
+| 🔴 | [**Autopilot**](#autopilot) ⭐ | The headline feature. Reads the window you're using and spots meeting requests, events, deadlines, promises and new people |
 | 📥 | [**Inbox**](#inbox) | Every Autopilot find, with **Add to calendar**, **Add to-do** or three free times to pick from |
 | ✅ | [**Habits**](#habits) | Learns how you like to schedule things, and only uses the habits you keep |
 | 📅 | [**Today**](#today) | One page with everything that needs you, what's next, deadlines and to-dos |
@@ -55,6 +55,14 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 4.0.1
+
+- **A sharper black hole.** It's drawn at your screen's full resolution, so it no longer looks pixelated on big monitors. The gas is thin, sharp strands, the planets are crisp, and Home is zoomed out a little.
+- **A starry sky.** Stars, star clusters and small galaxies turn with the black hole, and the picture fades smoothly into the page. It's all drawn in code.
+- **Clearer Approve wording.** The button now says "4 waiting for approval" (or "4 for approval" in a narrow window). Approving works as before.
+- **Fixed:** a notch in the bright ring while Qwen4 was thinking, and dust lagging while you drag the view.
+- The sharper picture uses a bit more memory than 4.0.
 
 ## ▌What's new in 4
 
@@ -110,7 +118,7 @@ Version 4 gives the whole app a new look. It's the same Secretary with the same 
 
 ## ▌What's new in 3.1
 
-- **🩷 Autopilot pings you less, and only when it matters.** It skips code and docs pages (GitHub, READMEs, Stack Overflow), checks your calendar so it doesn't suggest what's already there, and finds it isn't sure about wait quietly in the Inbox instead of popping up.
+- **Autopilot pings you less, and only when it matters.** It skips code and docs pages (GitHub, READMEs, Stack Overflow), checks your calendar so it doesn't suggest what's already there, and finds it isn't sure about wait quietly in the Inbox instead of popping up.
 - **Autopilot cards open in the app.** Popup buttons now open inside the Secretary's own window instead of a separate browser window.
 - **One app, one window.** The Secretary has its own window and icon (no more separate Chrome windows), and one taskbar icon.
 - **🔬 Research** and **🧩 Screen Solve** have their own pages, and every sidebar section has a logo.
@@ -122,7 +130,7 @@ Version 4 gives the whole app a new look. It's the same Secretary with the same 
 
 ---
 
-## ▌🩷 Autopilot
+## ▌Autopilot
 
 Autopilot is the part that works **without being asked**, and the main reason to run the Secretary. Most assistants wait for you to type; Autopilot notices things in the chats, emails and pages you're already reading and turns them into one-tap cards. Turn it on in **Settings → Autopilot**.
 
@@ -136,7 +144,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 
 | It sees… | It does… |
 |---|---|
-| "Are you free Thursday after 3?" | 🩷 **Find a time:** three free times from your calendar that fit your habits, plus a ready-to-send reply. One click puts the time on your calendar |
+| "Are you free Thursday after 3?" | **Find a time:** three free times from your calendar that fit your habits, plus a ready-to-send reply. One click puts the time on your calendar |
 | "Demo night is Friday at 6" | 🔵 **Add to calendar?** |
 | "Essay due Monday" | 🟠 **Add the deadline?** with a reminder |
 | "Can you send me the notes?" / "I'll send it tonight" | 🟢 **Add to-do?** |
@@ -151,7 +159,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 
 ## ▌Inbox
 
-(Picture: see [Autopilot in 20 seconds](#-autopilot-in-20-seconds).)
+(Picture: see [Autopilot in 20 seconds](#autopilot-in-20-seconds).)
 
 - Every Autopilot find in one list, newest first, with its buttons: **Add to calendar**, **Add to-do**, a free time to hold, **Copy reply**, or **No**.
 - It shows where each one came from ("Seen in Slack: can you send me the robot arm video?").
@@ -254,7 +262,7 @@ Work in any app. Press **?** or **Keys** in the Secretary to see them any time.
 
 | Keys | What it does |
 |---|---|
-| **Ctrl+Alt+W** | 🩷 Autopilot: read this window now |
+| **Ctrl+Alt+W** | Autopilot: read this window now |
 | **Ctrl+Alt+P** | 🟣 Who is this? (highlighted name) |
 | **Ctrl+Alt+A** | 🧩 Screen Solve: drag a box around a question |
 | **Ctrl+Alt+S** | Summarize the highlighted text |
