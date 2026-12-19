@@ -1,10 +1,12 @@
 # Local Secretary
 
 A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
-Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
+Its headline feature is **Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v4)
+> ### ▌Get the current version (v4.0.1)
+> **New in 4.0.1:** a sharper black hole with a starry sky.
+>
 > **New in 4: a new look.** A calm, dark design with no left menu: a small black hole at the top, and a Home where your pages orbit it like planets. Same features, same safety: nothing changes on your calendar or in your email without your **Approve** click.
 > The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
 > The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the older version (3.0).
@@ -15,7 +17,7 @@ Its headline feature is **🩷 Autopilot**: it notices the plans, deadlines and 
 
 <sub>Screenshot with made-up demo data.</sub>
 
-## ▌🩷 Autopilot: it notices, you tap
+## ▌Autopilot: it notices, you tap
 
 Most assistants wait for you to type. Autopilot reads the window you're using (on your PC, no screenshots kept) and catches things before you forget them.
 
@@ -38,7 +40,7 @@ Most assistants wait for you to type. Autopilot reads the window you're using (o
 |---|---|
 | **Home** | A galaxy around a small black hole: your tools in the glowing disk, your pages as planets. Under it, the one thing that needs you first, then your to-dos, deadlines and what's next. |
 | **Chat** | In the app and on Telegram, one conversation. Reads your Calendar, Gmail and Canvas, searches the web, writes research briefs. |
-| 🩷 **Autopilot** | Reads the window you're using (no screenshots kept) and spots meeting requests, events, deadlines, promises and new people. Popups, Telegram and the Inbox, each with an Approve button. Skips private, banking and password windows. |
+| **Autopilot** | Reads the window you're using (no screenshots kept) and spots meeting requests, events, deadlines, promises and new people. Popups, Telegram and the Inbox, each with an Approve button. Skips private, banking and password windows. |
 | 📥 **Inbox** | Every Autopilot find in one list: **Add to calendar**, **Add to-do**, or three free times from your calendar with a ready-to-send reply. |
 | ✅ **Habits** | Learns how you like to schedule things from your calendar, PC time and taps. Only habits you keep are used. |
 | 🟠 **Email** | Sorts Gmail, pings you about urgent mail, saves reply drafts in your style (you send them), suggests inbox clean-ups. |
