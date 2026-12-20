@@ -9,7 +9,7 @@ Its headline feature is **Autopilot**: it reads what's on your screen as you wor
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 4.0.2** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-402) · [Install](#install) · [Safety](#safety)
+**Version 4.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-41) · [Install](#install) · [Safety](#safety)
 
 <img src="docs/img/home.jpg" alt="The Secretary's new Home: a black hole with your pages orbiting it" width="100%">
 
@@ -55,6 +55,16 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 4.1
+
+- **Past chats.** See every earlier chat, search all of them, click one to carry on, and rename it.
+- **Better chat.** Much longer replies, **Continue**, **Stop**, **Regenerate** with versions, **Edit** and resend, copy buttons, and editable email drafts.
+- **Replies no longer just stop.** If Qwen4 crashes or freezes it restarts by itself, and the window reconnects.
+- **Fewer made-up answers.** Questions about grades, deadlines, your calendar and inbox are looked up first, and the answer is checked against what was found. It also no longer says Gmail or the calendar is failing without trying.
+- **People are looked up in People.** Questions about someone you know use your People tab.
+- **Settings > Instructions.** Read and edit what Qwen4 is told. Your edits stay on your PC, and Approve can't be switched off there.
+- **The black hole** looks the same everywhere, the side panel can be dragged wider, and it shows chats, web lookups, email work and pictures as they happen, with the tool in use clearly marked.
 
 ## ▌What's new in 4.0.2
 

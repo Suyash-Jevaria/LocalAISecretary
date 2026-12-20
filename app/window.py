@@ -18,9 +18,9 @@ def chrome():
 
 # One window per kind: opening one that's already open brings it to the front instead of making another.
 TITLES = {"/": "Secretary", "/autopilot": "Autopilot", "/images": "Image maker", "/habits": "Habits",
-          "/research": "Secretary: Research", "/about": "Secretary: About me", "/solve": "Screen Solve"}
+          "/research": "Secretary: Research", "/about": "Secretary: About me", "/instructions": "Secretary: Instructions", "/solve": "Screen Solve"}
 SIZES = {"/": (1320, 880), "/autopilot": (760, 860), "/images": (900, 900), "/habits": (720, 860),
-         "/research": (980, 860), "/about": (720, 720)}
+         "/research": (980, 860), "/about": (720, 720), "/instructions": (980, 860)}
 
 
 def find(title):

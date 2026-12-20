@@ -629,7 +629,7 @@ def fake_chat(msgs, tools=None, tool_choice=None, **k):
     card_at.append(list(job.get("approvals") or []))          # what the page can already show while the reply is written
     return {"content": "Ready for approval: Fake trip. Press Approve.", "tool_calls": []}
 real_chat, _llm.chat = getattr(_llm, "chat", None), fake_chat
-real_prefix, agent._prefix = agent._prefix, lambda: [{"role": "system", "content": "fake"}]
+real_prefix, agent._prefix = agent._prefix, lambda *a: [{"role": "system", "content": "fake"}]
 job = agent.new_job("Can you add for saturday full day Fake trip", "app")
 out = agent.handle(job["text"], "app", job)
 check("one pass, tool called first time (no wasted answer + redo)", seen == ["required", None], (seen, out))
@@ -656,6 +656,231 @@ spotter._q.put((1, 10**9, {"snippet": "x", "app": "a", "title": "t", "kinds": []
 time.sleep(5)
 check("Autopilot retries ~2 s after a chat, not 20", len(tries) == 2 and tries[1] - tries[0] < 4, tries)
 spotter.read_snippet = real_read
+
+print("== 7i. People come only from the People tab")
+from app import people
+import json as _json
+def person(name, info=None, fact="", archived=0):
+    pid = db.run("INSERT INTO people(name, info, tags, archived, created, updated) VALUES(?,?,?,?,?,?)",
+                 (name, _json.dumps(info or {}), "[]", archived, "2026-12-01 10:00", "2026-12-01 10:00"))
+    if fact:
+        db.run("INSERT INTO person_facts(person, text, source, ts) VALUES(?,?,?,?)", (pid, fact, "chat", "2026-12-01 10:00"))
+db.run("DELETE FROM people")
+check("empty tab: says nobody is saved", "is empty" in people.for_chat("who do I know at Acme"))
+person("Sam Fakely", {"org": "Acme"}, "Plays chess")
+person("Priya Madeup", {"org": "Globex"}, "In the same class as the user")
+person("Will Pretend", {"org": "Acme"})
+person("Olga Gone", {"org": "Acme"}, archived=1)
+db.save_contact("Decoy Contact", "5550100000")
+db.add_message("user", "Decoy Chatname works at Acme", "app")
+names = lambda q: [x["name"] for x in people.tool({"action": "find", "query": q})["people"]]
+check("'Sam' is Sam, not someone with 'same' in their notes", names("Sam") == ["Sam Fakely"], names("Sam"))
+check("who at Acme: exactly the saved ones", sorted(names("who do I know at Acme")) == ["Sam Fakely", "Will Pretend"], names("Acme"))
+check("half a match isn't passed off as the person", names("Sam Nobody") == [], names("Sam Nobody"))
+check("a contact or old chat name is never found", names("Decoy") == [])
+note = people.for_chat("what do you know about Sam?")
+check("asking about Sam brings his tab entry", "Plays chess" in note and "Priya" not in note, note)
+note = people.for_chat("who do I know at Acme")
+check("'who do I know' lists the tab, no decoys", "Sam Fakely" in note and "Decoy" not in note and "Olga" not in note, note)
+check("unknown person: says not in People", "Nobody called Dana" in people.for_chat("who is Dana"))
+check("ordinary messages get nothing extra", not any(people.for_chat(t) for t in (
+    "Will you add lunch tomorrow", "explain photosynthesis", "what is the same thing in French", "what's due today")),
+    [people.for_chat(t) for t in ("Will you add lunch tomorrow", "explain photosynthesis", "what's due today")])
+check("telling about someone new isn't answered as a lookup", people.for_chat("I met Dana Fake at the fair, she likes tea") == "")
+sent = []
+def people_chat(msgs, **k):
+    sent.append(msgs[-1]["content"])
+    return {"content": "Sam works at Acme.", "tool_calls": []}
+_llm.chat, agent._prefix = people_chat, lambda *a: [{"role": "system", "content": "fake"}]
+job = agent.new_job("who is Sam", "app"); agent.handle(job["text"], "app", job)
+check("the chat hands Qwen4 the entry in one pass", len(sent) == 1 and "Plays chess" in sent[0], sent)
+check("and shows the People step", any("People" in x for x in job["steps"]), job["steps"])
+_llm.chat, agent._prefix = real_chat, real_prefix
+
+print("== 7j. Past chats: list, search, reopen")
+db.run("DELETE FROM messages"); db.kv_set("chat_titles", {}); db.kv_set("session", 1)
+for sid, lines in ((1, ["Fake pasta recipe please", "Boil the fake noodles"]), (2, ["Plan a fake picnic", "Bring 100% juice"]),
+                   (3, ["hello there", "Hi. The noodles again?"])):
+    for i, t in enumerate(lines):
+        db.add_message("assistant" if i else "user", t, "app", ts=f"2026-12-0{sid} 10:0{i}", sess=sid)
+db.kv_set("session", 3)
+got = db.past_chats()
+check("list: newest first, named by the first message", [c["title"] for c in got["chats"]] ==
+      ["hello there", "Plan a fake picnic", "Fake pasta recipe please"] and got["chats"][0]["current"], got)
+check("search looks in every chat, both sides", [c["id"] for c in db.past_chats("noodles")["chats"]] == [3, 1])
+check("half-typed words work, and all words must match", [c["id"] for c in db.past_chats("fake nood")["chats"]] == [1])
+check("odd typing never crashes", all(db.past_chats(x)["total"] == 0 for x in ('"', "* (", "zzz AND", "-")))
+db.open_session(1)
+check("reopened: the page and Qwen4 get that chat", db.chat_view()[0]["text"] == "Fake pasta recipe please" and
+      "noodles" in str(agent.history_messages()))
+db.add_message("user", "and the sauce?", "app")
+check("it carries on in the same chat", db.past_chats()["chats"][0]["id"] == 1 and len(db.messages()) == 3)
+db.new_session()
+check("New chat after reopening is really empty", db.session() == 4 and db.messages() == [])
+db.rename_session(2, "  My   picnic ")
+check("renamed, and found by its new name", db.past_chats("my picnic")["chats"][0]["title"] == "My picnic")
+try:
+    db.open_session(99); bad = False
+except ValueError:
+    bad = True
+check("a chat that's gone gives an error, current one stays", bad and db.session() == 4)
+for i in range(300):
+    db.add_message("user", f"long {i}", "app", sess=5)
+first = db.past_chats("long 3")["chats"][0]; far = db.q("SELECT MIN(id) n FROM messages WHERE session=5", one=True)["n"]
+db.open_session(5, far)
+check("a match far up a long chat is loaded too", db.chat_view()[0]["id"] == far)
+check("Delete history clears the chat names too", '"chat_titles", {}' in open(os.path.join(HERE, "app", "recycle.py"), encoding="utf-8").read())
+
+print("== 7k. Gmail / calendar hiccups, and no repeating labels")
+import importlib.util, io, urllib.error
+shutil.copy(os.path.join(HERE, "app", "google.py"), os.path.join(ROOT, "app", "google_real.py"))
+try:
+    import app.vault
+except Exception:
+    sys.modules["app.vault"] = types.ModuleType("app.vault"); sys.modules["app"].vault = sys.modules["app.vault"]
+from app import google_real as G
+G.token, G.time = lambda: "fake", types.SimpleNamespace(sleep=lambda s: None, time=time.time)
+calls, broken = [], {}
+def fake_open(req, timeout=0):
+    url = req.full_url
+    calls.append((req.get_method(), url))
+    for part, n in broken.items():
+        if part in url and n > 0:
+            broken[part] -= 1
+            raise urllib.error.HTTPError(url, 500, "x", {}, io.BytesIO(b'{"error": {"message": "Internal error encountered."}}'))
+    if "/messages?" in url:
+        body = {"messages": [{"id": "a1"}, {"id": "b2"}, {"id": "c3"}]}
+    elif "/messages/" in url:
+        body = {"payload": {"headers": [{"name": "Subject", "value": "Fake " + url.split("/messages/")[1][:2]}]}, "internalDate": "1790000000000"}
+    else:
+        body = {"items": []}
+    return io.BytesIO(_json.dumps(body).encode())
+G.urllib = types.SimpleNamespace(error=urllib.error, parse=__import__("urllib.parse").parse,
+                                 request=types.SimpleNamespace(Request=__import__("urllib.request").request.Request, urlopen=fake_open))
+broken = {"/messages?": 2}
+check("Gmail: two Google hiccups, still answers", len(G.search_mail()) == 3)
+broken = {"/messages/b2": 99}
+check("one unreadable email doesn't hide the others", [x["id"] for x in G.search_mail()] == ["a1", "c3"])
+def raises(f):
+    try:
+        f()
+    except RuntimeError as e:
+        return str(e)
+broken = {"/messages/": 999}; calls.clear()
+check("all failing: a real error, and it gives up soon", "500" in (raises(G.search_mail) or "") and len(calls) <= 9, len(calls))
+broken = {"/drafts": 99}; calls.clear()
+with G.only("draft"):
+    raises(lambda: G.api("POST", G.GMAIL + "/drafts", body={"x": 1}))
+check("a change is never sent twice", len(calls) == 1, calls)
+G.calendars = lambda: [{"id": "one", "name": "Fake one", "primary": True}, {"id": "two", "name": "Fake two", "primary": False}]
+now = agent.config.now(); missed = []
+broken = {"/calendars/one": 99}
+G.list_events(now, now + timedelta(days=7), None, missed)
+check("one calendar unreadable: named as missing", missed == ["Fake one"], missed)
+broken = {"/calendars/": 999}
+check("none readable: an error, not 'no events'", "500" in (raises(lambda: G.list_events(now, now + timedelta(days=7))) or ""))
+allday = lambda d, n=1: {"id": "x", "start": {"date": (now + timedelta(days=d)).strftime("%Y-%m-%d")}, "end": {"date": (now + timedelta(days=d + n)).strftime("%Y-%m-%d")}}
+check("past or upcoming is worked out by code", [G._event_out(allday(*x), {"id": "c", "primary": True, "name": ""})["day"] for x in
+      ((0,), (1,), (5,), (-1,), (-2, 5))] == ["today", "tomorrow", "in 5 days", "yesterday", "going on now"])
+from app import tools as _tools
+def down(*a):
+    raise RuntimeError("Google said 500: Internal error encountered.")
+_tools.google.NotConnected = G.NotConnected; real_gmail, _tools.gmail = _tools.gmail, down
+check("Google down: told not to reuse old emails", "out of date" in _tools.run("gmail", {}).get("tell_user", ""))
+_tools.gmail = real_gmail
+tag = "\n[done in that turn: Gmail]"
+db.new_session(); db.add_message("user", "fake mail?", "app"); db.add_message("assistant", "Two fake emails." + tag * 30 + "\n[done in that turn:", "app", tools=["Gmail"])
+h = agent.history_messages()
+check("old repeated labels are cleaned from what Qwen4 sees", h[-1]["content"] == "Two fake emails." and "Gmail" in h[-2]["content"] and "[done" not in str(h), h)
+check("no label is ever put in Qwen4's own replies again", agent.TAG_RE.sub("", "Hi." + tag * 5) == "Hi.")
+
+print("== 7l. No made-up 'Gmail is failing', no endless reply when a tool is required")
+_llm._abort = lambda r: None
+asked = []
+def stuck(msgs, tool_choice=None, on_text=None, **k):
+    asked.append((tool_choice, len(msgs)))
+    if len(asked) == 1:
+        for _ in range(5000):
+            on_text("Gmail gives an Internal error. ")
+    if len(asked) == 2:
+        return {"content": "", "tool_calls": [("gmail", {"action": "search"})]}
+    return {"content": "You have one fake email.", "tool_calls": []}
+def turn_with(f, text):
+    asked.clear(); _llm.chat = f
+    agent._prefix = lambda *a: [{"role": "system", "content": "fake"}] + agent.history_messages()
+    j = agent.new_job(text, "app")
+    return agent.handle(text, "app", j), j
+_tools.gmail = lambda a: {"emails": [{"subject": "fake"}]}
+db.add_message("user", "mail?", "app"); db.add_message("assistant", "Gmail gives an Internal error.", "app", tools=[])
+check("an old made-up error isn't shown to Qwen4 again", "Internal error" not in str(agent.history_messages()))
+r, j = turn_with(stuck, "any email from Dana?")
+check("rambling is cut short, then Gmail really is checked", r == "You have one fake email." and j["tried"] == ["gmail"], (r, asked))
+check("second try goes without the old chat", asked[1] == ("required", 2), asked)
+def liar(msgs, **k):
+    asked.append(1)
+    return {"content": "The calendar add is still failing, Google has an Internal error.", "tool_calls": []}
+r, j = turn_with(liar, "yes add it")
+check("a made-up error never reaches the user", len(asked) == 2 and "didn't get to look" in r, r)
+r, j = turn_with(liar, "why did the calendar show an error?")
+check("a question about errors is left alone", len(asked) == 1 or "didn't get" in r, (r, asked))
+def honest(msgs, **k):
+    asked.append(1)
+    return {"content": "", "tool_calls": [("gmail", {})]} if len(asked) == 1 else {"content": "Gmail is failing at Google's side.", "tool_calls": []}
+_tools.gmail = down
+r, j = turn_with(honest, "any new email?")
+check("a real Google failure is still told", "failing" in r and j["tried"], (r, asked))
+_tools.gmail = real_gmail; _llm.chat, agent._prefix = real_chat, real_prefix
+
+print("== 7m. Own-data questions: looked up by the app, answer checked against the results")
+from app import lookup as L
+for q, want in (("whats on my calendar", ["calendar"]), ("what are mygrades", ["canvas"]), ("what r my grades", ["canvas"]), ("what's due this week", ["canvas"]),
+                ("any new emails?", ["gmail"]), ("am i free friday", ["calendar"]), ("what about tomorrow?", ["calendar"]), ("whats on my calender today", ["calendar"]),
+                ("what are my grades and what's on my calendar", ["canvas", "calendar"])):
+    got = [c[0] for c in L.plan(q, now)]
+    check(f"looked up: {q}", got == want, got)
+check("not for changes, chat or general questions", not any(L.topics(q) for q in (
+    "add lunch to my calendar tomorrow", "send an email to my boss", "draft a reply to my last email", "what is photosynthesis", "who invented email",
+    "how does the grading scale work", "hello")), [q for q in ("who invented email", "how does the grading scale work") if L.topics(q)])
+check("one sender or an old date: Qwen4 picks the search, tool required", L.plan("any email from Dana", now) == [] == L.plan("what was on my calendar last month", now)
+      and agent.needs_tool("any email from Dana") and agent.needs_tool("what was on my calendar last month"))
+GR = _json.dumps({"grades": [{"course": "Fake Biology 1", "current_score": 91.4, "current_grade": "A-", "recent": [{"assignment": "Cell quiz", "score": 18, "out_of": 20}]},
+                             {"course": "Pretend History", "current_score": None, "current_grade": None}]})
+check("a true grades answer passes", L.unsupported("- Fake Biology 1: 91.4% (A-), cell quiz 18/20 (90%)\n- Pretend History: no grade yet", GR) == [],
+      L.unsupported("- Fake Biology 1: 91.4% (A-), cell quiz 18/20 (90%)\n- Pretend History: no grade yet", GR))
+check("a made-up score, letter and class are caught", len(L.unsupported("- Pretend History: 88% (B+)\n- Underwater Basketry: A", GR)) >= 3,
+      L.unsupported("- Pretend History: 88% (B+)\n- Underwater Basketry: A", GR))
+CA = _json.dumps({"events": [{"title": "Pretend dentist", "start": "Mon Dec 21, 9:00 AM", "end": "10:00 AM"}]})
+check("calendar: true answer passes, invented event and time are caught", L.unsupported("- Mon Dec 21, 9\u201310 AM: Pretend dentist\n- Tomorrow: nothing", CA) == []
+      and len(L.unsupported("- Wed, 7 PM: Wine tasting", CA)) == 2, L.unsupported("- Wed, 7 PM: Wine tasting", CA))
+can_real = _tools.canvas.action; ran = []
+_tools.canvas.action = lambda a: ran.append(a) or _json.loads(GR)
+def makes_up(msgs, **k):
+    asked.append(msgs)
+    return {"content": "- Pretend History: 88%" if len(asked) == 1 else "- Fake Biology 1: 91.4%\n- Pretend History: no grade yet", "tool_calls": []}
+r, j = turn_with(makes_up, "what are my grades")
+check("Canvas is read before Qwen4 writes a word", ran == [{"action": "grades"}] and "91.4" in str(asked[0]) and j["tried"] == ["canvas"], (ran, j.get("tried")))
+check("a made-up grade is sent back and fixed", "88" not in r and "91.4" in r and len(asked) == 2, r)
+def keeps_lying(msgs, **k):
+    asked.append(1)
+    return {"content": "- Pretend History: 88%", "tool_calls": []}
+r, j = turn_with(keeps_lying, "what are my grades")
+check("if it won't let go, the user is warned", "double-check" in r and "88%" in r, r)
+pair = db.messages(limit=2); ran.clear(); asked.clear(); _llm.chat = lambda msgs, **k: {"content": "- Fake Biology 1: 91.4%", "tool_calls": []}
+j = agent.new_job(pair[0]["text"], "app"); j.update(mode="retry", target=pair[0]["id"], last_id=pair[1]["id"])
+r = agent.handle(j["text"], "app", j)
+check("the redo button looks it up again", len(ran) == 1 and "91.4" in r, (ran, r))
+check("long results say they were cut", "CUT SHORT" in _tools.as_text({"x": "y" * 20000}))
+_tools.canvas.action = can_real; _llm.chat, agent._prefix = real_chat, real_prefix
+
+print("== 7n. What Qwen4 is thinking can be seen")
+def thinker(msgs, on_thinking=None, **k):
+    asked.append(1)
+    on_thinking("Fake thought "); on_thinking(str(len(asked)))
+    return {"content": "", "tool_calls": [("notes", {"action": "list"})]} if len(asked) == 1 else {"content": "Hi.", "tool_calls": []}
+r, j = turn_with(thinker, "hello there")
+check("thoughts are kept, a blank line between steps", j["thinking"] == "Fake thought 1\n\nFake thought 2", j["thinking"])
+check("and never end up in the reply or the saved chat", r == "Hi." and "Fake thought" not in str(db.messages()))
+_llm.chat, agent._prefix = real_chat, real_prefix
 
 print("== 8. Resources: idle RAM / CPU, old (v3.2 code) vs new")
 old_root = make_root([])

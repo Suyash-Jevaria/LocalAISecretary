@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import config, google, habits, llm
+from . import config, google, habits, llm, prompts
 # Time zones live in tz.py (the one place for them); these names stay importable from here for older callers.
 from .tz import Zone, both_times, home_tz, local_from, parse_tz, to_home, zone, zone_in, zone_label  # noqa: F401
 from . import tz
@@ -540,18 +540,6 @@ def _rule_text(it, used, their):
     return ""
 
 
-CHOOSE_PROMPT = """You pick meeting times for the user. Work in this order:
-1. FREE: every CANDIDATE below is a free time on the user's calendar (already checked). Note what's around each one.
-2. HABITS: decide which free candidates fit the user's habits and the usual hours for this kind of plan (see each
-   candidate's "fits" and the habit list) and what the other person asked for. Put their ids in "fit".
-3. PICK the best 3 (fewer if fewer make sense), preferring candidates from step 2. Also: leave breathing room around
-   other events, avoid squeezing right before or after something, sensible hours for the other person's time zone,
-   some variety in days unless one day is clearly best. Pick a candidate that doesn't fit only if it's clearly better.
-For each pick give ONE extremely short reason (max 8 words) saying why it beats the nearby slots, e.g.
-"Fits your evening study habit, unlike 2pm" or "Gap after class, unlike 1pm before it".
-Then write a short casual reply the user could paste, offering exactly your picks (in the other person's time zone if
-one is given, saying which zone). One or two sentences, no greeting fluff.
-JSON only: {"fit": ["C2"], "picks": [{"id": "C2", "why": "..."}], "reply": "..."}"""
 
 
 def choose(it, plan):
@@ -564,14 +552,14 @@ def choose(it, plan):
     lines = "\n".join(f"C{i + 1}: {c['label']} | around: {c['ctx']} | fits: {c.get('fits') or '?'}"
                       for i, c in enumerate(cands))
     habits_txt = "; ".join(habits.confirmed_text()[:5])
-    r = llm.json_call(f"""{CHOOSE_PROMPT}
-Plan: {(it.get('title') or '')[:80]}{(' with ' + str(it['with'])[:40]) if it.get('with') else ''} ({plan.get('duration_min')} min)
-Their message: "{(it.get('quote') or '')[:200]}"
-{('Rule used: ' + plan['rule']) if plan.get('rule') else ''}
-{('The other person is in ' + plan['their_tz'] + ' time.') if plan.get('their_tz') else ''}
-{('User habits: ' + habits_txt) if habits_txt else ''}
-CANDIDATES (your time zone):
-{lines}""", max_tokens=260, purpose="autopilot")
+    r = llm.json_call(prompts.fill("times", plan=(it.get('title') or '')[:80],
+        with_person=(' with ' + str(it['with'])[:40]) if it.get('with') else '',
+        minutes=plan.get('duration_min'),
+        message=(it.get('quote') or '')[:200],
+        rule=('Rule used: ' + plan['rule']) if plan.get('rule') else '',
+        their_time_zone=('The other person is in ' + plan['their_tz'] + ' time.') if plan.get('their_tz') else '',
+        habits=('User habits: ' + habits_txt) if habits_txt else '',
+        candidates=lines), max_tokens=260, purpose="autopilot")
     picks, seen = [], set()
     for p in (r.get("picks") or [])[:3]:
         m = re.fullmatch(r"\s*C?(\d+)\s*", str((p or {}).get("id") or ""))
@@ -619,22 +607,14 @@ def polish_reply(it, plan):
         return plan["reply"]
     tzn = (f" These times are for someone in {plan['their_tz']}: write the times in THEIR time (the part in brackets)"
            f" and say \"{plan['their_tz']} time\".") if plan.get("their_tz") else ""
-    r = llm.json_call(f"""Write a short casual reply the user could paste in this chat, offering exactly these times:
-{'; '.join(t['label'] for t in plan['times'])}.{tzn}
-The message they're answering: "{(it.get('quote') or it.get('title') or '')[:200]}"
-One or two sentences, friendly, no greeting fluff, no other times. JSON only: {{"reply": "..."}}""",
+    r = llm.json_call(prompts.fill("times_reply", times='; '.join(t['label'] for t in plan['times']),
+        their_time_zone=tzn,
+        message=(it.get('quote') or it.get('title') or '')[:200]),
                       max_tokens=120, purpose="autopilot")
     return (r.get("reply") or plan["reply"]).strip()[:400]
 
 
 # ---------------------------------------------------------------- "make this an event" (wheel / Ctrl+Alt+C)
-EVENT_PROMPT = """Turn this text into ONE calendar event for the user. Use the date list to resolve "Friday", "tomorrow".
-Answer JSON only, leave out unknown fields:
-{"title": "short, e.g. Coffee with Sam", "date": "YYYY-MM-DD", "time": "HH:MM 24h", "end_time": "HH:MM",
- "duration_min": 60, "tz": "time zone written next to the time, e.g. EST or London", "where": "", "with": "person"}
-Put the other person's name in the title ("Call with Dana", never just "Call").
-If the text only OFFERS choices or ranges and no single time is agreed yet ("Tue 2-4pm or Thu 10-12, does either
-work?"), answer {"title": "...", "date": "", "choices": true}. If there is no date at all, answer {"title": "...", "date": ""}."""
 
 
 def event_from_text(text):
@@ -645,10 +625,9 @@ def event_from_text(text):
     text = str(text or "").strip()
     if not text:
         return {"ok": False, "action_id": None, "message": "Select some text with a date first."}
-    r = llm.json_call(f"""{EVENT_PROMPT}
-Dates: {spotter._dates()}. Now: {config.now().strftime('%a %b %d %I:%M %p')}.
-TEXT:
-{text[:2500]}""", max_tokens=200, purpose="quick")
+    r = llm.json_call(prompts.fill("event", dates=spotter._dates(),
+        now=config.now().strftime('%a %b %d %I:%M %p'),
+        text=text[:2500]), max_tokens=200, purpose="quick")
     title = str(r.get("title") or "").strip()[:150]
     wins, _ = windows_from(text)
     agreed = re.search(r"\b(lock (it )?in|confirm\w*|see you|talk then|booked|works for me|sounds (good|great)|perfect|"

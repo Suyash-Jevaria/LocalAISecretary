@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import config, llm, window
+from . import config, llm, prompts, window
 
 user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x1, 0x2, 0x4000
@@ -69,14 +69,6 @@ DEFAULT_WHEEL = ["summarize", "explain", "define", "research", "chat", "person",
 DEFAULT_WHEEL_KEY = "Alt+`"            # the wheel's one key (user's choice, Dec 2026)
 MAIL_TITLE = re.compile(r"gmail|outlook|\bmail\b|inbox|thunderbird", re.I)
 TITLES = {"summarize": "Summary", "explain": "Explanation", "define": "Definition"}
-PROMPTS = {
-    "summarize": "Summarize this text for a student: the main point first, then 3-6 short '- ' bullets with the key details. "
-                 "Plain text, no markdown headings.",
-    "explain": "Explain this text simply and clearly for a university student: what it means, any jargon, and why it "
-               "matters. Use a short example if it helps. Plain text, short paragraphs.",
-    "define": "Define the term or phrase below: a clear one-sentence definition, then how it's used (an example sentence), "
-              "and the field it comes from if relevant. If it's longer text, define its key terms. Plain text, brief.",
-}
 QUICK = {}
 _ids = itertools.count(1)
 STATE = {"status": "off", "detail": ""}
@@ -261,17 +253,11 @@ def _new_job(title, text, messages, level="off", max_tokens=900, solve=False, em
 
 
 def start_quick(kind, text):
-    msgs = [{"role": "user", "content": f"{PROMPTS[kind]}\n\nTEXT:\n{text[:12000]}"}] if text else []
+    msgs = [{"role": "user", "content": f"{prompts.text(kind)}\n\nTEXT:\n{text[:12000]}"}] if text else []
     return _new_job(TITLES[kind], text, msgs)
 
 
 # ---------------------------------------------------------------- Screen Solve (Ctrl+Alt+A)
-SOLVE_PROMPT = (
-    "Solve what's on the user's screen below (a quiz, homework or practice question, a problem, or a question to "
-    "answer). Put the answer FIRST, on its own line, starting 'Answer:'. Multiple choice: the letter and the option "
-    "text. Several questions: number each answer. Then give the reason or the key steps briefly (at most about 8 "
-    "short lines; show the working for math). If something is unclear or cut off, say what you assumed. If it isn't "
-    "a question, say in one line what it is and give the most useful help. Plain text, no markdown headings.")
 OCR_NOTE = "The text was read from a screenshot by OCR, so expect small reading errors (symbols, exponents, layout)."
 
 
@@ -342,7 +328,7 @@ def solve(text, png_b64, mode, hist=None):
     hist: the earlier screenshots and answers in this window. The screenshot stays in memory (never saved)."""
     level = config.settings().get("reasoning", "low")
     hist = list(hist or [])
-    prompt = SOLVE_PROMPT + ("\nThis is a NEW screenshot in the same session; earlier ones are above for context."
+    prompt = prompts.text("solve") + ("\nThis is a NEW screenshot in the same session; earlier ones are above for context."
                              if hist else "")
     if mode == "image" and not image_ready():
         new, empty = None, ("The image model isn't on. Pick Image model to turn it on (Qwen4 restarts, about a "

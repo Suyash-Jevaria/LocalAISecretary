@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import config, db
+from . import config, db, prompts
 
 for _sql in (
     """CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY, name TEXT NOT NULL, info TEXT DEFAULT '{}',
@@ -88,19 +88,10 @@ def _me_hint():
 # ---------------------------------------------------------------- understanding a note (Qwen4)
 def extract(text):
     from . import llm
-    prompt = f"""The user wrote this note about people they met (or it's text from a business card or contact card).
-Today is {_now().strftime('%a %b %d %Y')}. Pull out every person other than the user.{_me_hint()}
-Answer compact JSON only, leaving out fields you don't know:
-{{"people": [{{"name": "full name as written", "org": "company/club", "role": "", "school": "", "met_where": "event or place",
- "met_when": "YYYY-MM-DD", "location": "city", "interests": ["..."], "family": "", "phone": "", "email": "", "instagram": "",
- "linkedin": "", "best_contact": "text|call|email|instagram|linkedin", "dates": [{{"label": "Birthday", "date": "YYYY-MM-DD or MM-DD"}}],
- "promises": [{{"by": "me|them", "text": "what was promised"}}], "facts": ["anything else worth remembering, short"],
- "tags": ["2-4 short tags: where/how you met, org, topic"]}}]}}
-If they met "today"/"tonight", met_when is today.
-
-NOTE:
-{text[:4000]}"""
-    r = llm.json_call(prompt, max_tokens=1200, purpose="side")
+    prompt = prompts.fill("people_note", today=_now().strftime('%a %b %d %Y'),
+        who_you_are=_me_hint(),
+        note=text[:4000])
+    r = llm.json_call(prompt, max_tokens=1200, purpose="people")
     out = []
     for p in (r.get("people") or [])[:12]:
         if isinstance(p, dict) and str(p.get("name") or "").strip():
@@ -323,6 +314,70 @@ anyone anybody someone people person persons guys folks is are was were works wo
 that this find show list all tell about""".split())
 
 
+def lookup(query):
+    """For the chat: whole words only ("Sam" is not "same"), and never a half match passed off as the person asked about.
+    (The People page keeps search(), which matches while you type.)"""
+    words = [w for w in re.findall(r"\w+", (query or "").lower()) if w not in SEARCH_FILLER and w != "s"]
+    rows = search("")
+    if not words:
+        return rows
+    hits = []
+    for r in rows:
+        names = set(re.findall(r"\w+", r["name"].lower()))
+        hay = set(re.findall(r"\w+", " ".join([json.dumps(r["info"], ensure_ascii=False), " ".join(r["tags"])] +
+                                             [f["text"] for f in facts(r["id"], 50)]).lower())) | names
+        if all(w in hay or w.rstrip("s") in hay for w in words):
+            hits.append((-sum(w in names for w in words), r))
+    return [r for _, r in sorted(hits, key=lambda x: x[0])]
+
+
+# About the people the user knows: always answered from the People tab.
+OWN_PEOPLE_RE = re.compile(
+    r"\b(who (all )?(do|did|have) i (know|met|meet)|(any(one|body)|some(one|body)|people|person|who) (that )?i('ve| have)? (know|met|meet)|"
+    r"do i know (any|some)\w*|my (people|contacts|connections|network)|people (tab|page|list|memory)|"
+    r"(who|what) did i meet|i met (at|in|from|through|last|on))\b", re.I)
+ABOUT_RE = re.compile(r"\b(?:who(?: is|['\u2019]?s| was)|(?:know|remember|tell me|remind me|info|notes?) (?:about|on|who))\s+"
+                      r"([A-Z][\w'\u2019-]*(?: [A-Z][\w'\u2019-]*){0,2})")
+MET_NOTE_RE = re.compile(r"\b(i|we) (just )?met [A-Z]|\bnice meeting\b")      # telling, not asking: the people tool saves it
+NAME_WORDS = set("will may mark grace hope art bill faith joy summer april june august rose dean chase grant drew".split())
+
+
+def mentioned(text):
+    """Saved people named in a message: the full name, or the first name with a capital (not words like "Will" or "May")."""
+    out = []
+    for r in search(""):
+        first = (r["name"].split() or [""])[0]
+        if len(r["name"]) > 2 and re.search(r"(?<!\w)" + re.escape(r["name"]) + r"(?!\w)", text, re.I) or (
+                len(first) > 1 and first.lower() not in NAME_WORDS and
+                re.search(r"(?<!\w)" + re.escape(first[:1].upper() + first[1:]) + r"(?!\w)", text)):
+            out.append(r)
+    return out
+
+
+def for_chat(text):
+    """What the People tab says about the people in this message, as a note for Qwen4 ("" = not about people).
+    Looked up by code, so no extra Qwen4 step and no guessing from old chats."""
+    text = text or ""
+    named, asked = mentioned(text), ABOUT_RE.search(text)
+    own = bool(OWN_PEOPLE_RE.search(text)) and not MET_NOTE_RE.search(text)
+    if not named and not own and not asked:
+        return ""
+    rule = ("The People tab is the only list of people the user knows. Don't name or describe someone they know from earlier "
+            "messages, memories, notes or contacts instead.")
+    if named:
+        data = [for_tool(p) for p in named[:5]]
+        more = " For a wider question (who they know somewhere), call people find." if own else ""
+        return f"(From the user's People tab: {json.dumps(data, ensure_ascii=False)}. {rule}{more})"
+    if own:
+        names = [p["name"] for p in search("")]
+        if not names:
+            return f"(The user's People tab is empty: nobody is saved yet. {rule} Say so.)"
+        return (f"(The user's People tab has {len(names)} people: {', '.join(names[:60])}. {rule} "
+                "Call people find for details, with only the key word as the query, e.g. the company or place.)")
+    return (f"(Nobody called {asked.group(1)} is saved in the user's People tab. If this is someone they know personally, say "
+            f"they aren't in People yet and offer to save them. {rule} If it's a public figure, just answer.)")
+
+
 def all_tags():
     seen = {}
     for r in db.q("SELECT tags FROM people WHERE archived=0"):
@@ -355,17 +410,22 @@ def tool(args):
         return {"results": r, "tell_user": "Say what you saved in one or two lines. For 'asked' ones, a card asks if it's "
                                            "the same person (buttons in the app / Telegram). Follow-up suggestion comes in about an hour."}
     if a in ("find", "who_do_i_know"):
-        hits = search(args.get("query") or "")
-        return {"people": [for_tool(p) for p in hits[:8]]} if hits else {"people": [], "note": "nobody saved matches"}
+        hits = lookup(args.get("query") or "")
+        if not hits:
+            return {"people": [], "note": "nobody in the People tab matches. Say so; don't use names from anywhere else."}
+        out = {"people": [for_tool(p) for p in hits[:8]], "total": len(hits)}
+        if len(hits) > 8:
+            out["also_matching"] = [p["name"] for p in hits[8:60]]
+        return out
     if a == "intro":
-        ps = [search(n)[:1] for n in (args.get("a") or "", args.get("b") or "")]
+        ps = [lookup(n)[:1] if n else [] for n in (args.get("a") or "", args.get("b") or "")]
         if not all(ps):
             return {"error": "couldn't find both people; ask who they mean"}
         return {"a": for_tool(ps[0][0]), "b": for_tool(ps[1][0]),
                 "tell_user": "Write a short warm intro message the user can copy (they send it themselves). "
                              "Mention why the two should talk, using the facts."}
     if a == "note":
-        hits = search(args.get("query") or "")
+        hits = lookup(args["query"]) if args.get("query") else []
         if not hits:
             return {"error": "nobody saved matches"}
         db.run("INSERT INTO person_facts(person, text, source, ts) VALUES(?,?,?,?)",
@@ -544,7 +604,7 @@ def _say(key, title, lines, buttons, label="PEOPLE", telegram=True):
 def _qwen_text(prompt, key, max_tokens=200):
     from . import llm
     try:
-        return str(llm.json_call(prompt, max_tokens=max_tokens, purpose="side").get(key) or "").strip()
+        return str(llm.json_call(prompt, max_tokens=max_tokens, purpose="people").get(key) or "").strip()
     except Exception as e:
         config.log("people: qwen skipped:", type(e).__name__)
         return ""
@@ -553,9 +613,9 @@ def _qwen_text(prompt, key, max_tokens=200):
 def _draft_followup(p):
     i = p["info"]
     how = i.get("best_contact") or ("text" if i.get("phone") else "email" if i.get("email") else "message")
-    d = _qwen_text(f"""Write a short, friendly follow-up {how} the user can send to {p['name']}, someone they recently met.
-Use 1-2 specific details. 1-3 sentences, casual, no emojis overload, no placeholders. Facts: {json.dumps(for_tool(p), ensure_ascii=False)[:1500]}
-Answer JSON: {{"draft": "..."}}""", "draft")
+    d = _qwen_text(prompts.fill("people_followup", how=how,
+        name=p['name'],
+        facts=json.dumps(for_tool(p), ensure_ascii=False)[:1500]), "draft")
     return d or f"Hey {p['name'].split()[0]}, great meeting you! Would love to stay in touch."
 
 
@@ -683,9 +743,8 @@ def tick():
                 label = d.get("label") or "Date"
                 lines = [f"{label}: {occ:%a %b} {occ.day} ({'in a week' if left == 7 else 'tomorrow'})"]
                 if "birth" in label.lower():
-                    ideas = _qwen_text(f"Suggest 3 short, thoughtful, inexpensive gift or message ideas for {p['name']}'s "
-                                       f"birthday from these facts: {json.dumps(for_tool(p), ensure_ascii=False)[:1200]}. "
-                                       'Answer JSON: {"ideas": "idea 1 · idea 2 · idea 3"}', "ideas")
+                    ideas = _qwen_text(prompts.fill("people_gift", name=p['name'],
+        facts=json.dumps(for_tool(p), ensure_ascii=False)[:1200]), "ideas")
                     if ideas:
                         lines.append("Ideas: " + ideas)
                 _say(f"date{p['id']}", f"{p['name']}'s {label.lower()}", lines,
@@ -743,7 +802,7 @@ def worker():
 def who_is(name):
     """Ctrl+Alt+P on a highlighted name."""
     name = (name or "").strip()[:80]
-    hits = search(name) if name else []
+    hits = lookup(name) if name else []
     if not hits:
         _say("whois", f"I don't know “{name or 'that'}” yet", ["Tell me about them in Chat or on Telegram, or add them on the People page."],
              [{"label": "Open People", "action": "ppl:people:0", "main": True}], label="PEOPLE · WHO IS THIS?", telegram=False)

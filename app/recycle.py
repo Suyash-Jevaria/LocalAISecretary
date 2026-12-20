@@ -50,6 +50,7 @@ def chat_history():
     name = _save_and_recycle("Secretary chat history", "".join(lines).lstrip())
     db.run("DELETE FROM messages")
     db.run("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
+    db.kv_set("chat_titles", {})                           # names given to past chats
     db.kv_set("held", [])                                  # check-ins waiting for quiet hours to end
     db.new_session()
     hotkeys.QUICK.clear()                                  # popup answers kept in memory

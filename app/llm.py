@@ -1,4 +1,5 @@
 """Qwen4 through llama-server: start/stop it, chat with it (streaming, tools, JSON), and keep speed stats for the UI."""
+import http.client
 import json
 import os
 import socket
@@ -118,11 +119,25 @@ def start():
         if healthy():                                   # already running (started earlier by this app or by hand)
             STATE.update(status="ready", detail="")
             return True
+        p = STATE.get("proc")
+        if p and p.poll() is None:                      # running but slow to answer: wait, never start a second copy
+            t = time.time()
+            while time.time() - t < 30 and p.poll() is None:
+                if healthy(5):
+                    STATE.update(status="ready", detail="")
+                    return True
+                time.sleep(1)
+            _kill("it stopped answering")
         vision = bool(config.settings().get("image_mode")) and config.vision_ready()
         STATE.update(status="loading", detail="Loading Qwen4" + (" with image mode" if vision else "") + " (about a minute)",
                      started=time.time(), vision=vision)
         config.log("starting llama-server", "(image mode)" if vision else "(text mode)")
-        logf = open(os.path.join(config.LOGS, "llama-server.log"), "w", encoding="utf-8", errors="replace")
+        log = os.path.join(config.LOGS, "llama-server.log")
+        try:
+            os.replace(log, log[:-4] + ".prev.log")     # keep the last run's log: it says why Qwen4 stopped
+        except OSError:
+            pass
+        logf = open(log, "w", encoding="utf-8", errors="replace")
         os.makedirs(config.KVCACHE, exist_ok=True)
         try:
             STATE["proc"] = subprocess.Popen([config.LLAMA_EXE, *config.llama_args(vision)], cwd=config.LLAMA_DIR,
@@ -160,11 +175,39 @@ def _back_to_normal(proc, why):
     threading.Thread(target=lambda: (time.sleep(1), start()), daemon=True).start()
 
 
+_crashes = []
+
+
 def _watch(proc):
-    """If Qwen4 crashes while image mode is on, go back to normal mode by itself."""
-    proc.wait()
-    if STATE.get("proc") is proc and STATE.get("vision"):
-        _back_to_normal(proc, "Image mode crashed; back to normal mode")
+    """If Qwen4 crashes, start it again by itself (image mode: go back to normal mode)."""
+    code = proc.wait()
+    if STATE.get("proc") is not proc:                   # stopped on purpose
+        return
+    if STATE.get("vision"):
+        return _back_to_normal(proc, "Image mode crashed; back to normal mode")
+    config.log("Qwen4 stopped by itself, code", code)
+    STATE.update(status="off", proc=None, detail="Qwen4 stopped by itself")
+    _crashes[:] = [t for t in _crashes if time.time() - t < 600] + [time.time()]
+    if len(_crashes) > 3:                               # something is really wrong: don't restart forever
+        STATE.update(status="error", detail="Qwen4 keeps stopping (3 restarts in 10 minutes). A message will try again.")
+        return
+    start()
+
+
+def _kill(why):
+    """Qwen4 is frozen: end it, so the next start() loads a fresh one."""
+    config.log("Qwen4 is being restarted:", why)
+    p = STATE.get("proc")
+    STATE.update(status="off", proc=None, detail="Qwen4 stopped answering")
+    try:
+        if p:
+            p.kill()
+            p.wait(15)
+        else:                                           # started outside this app run: stop it by name
+            subprocess.run(["taskkill", "/IM", os.path.basename(config.LLAMA_EXE), "/F"], capture_output=True,
+                           creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        config.log("couldn't end Qwen4:", type(e).__name__)
 
 
 SWITCH = {"started": None, "on": False}     # image mode switch in progress (for the loading bar)
@@ -215,6 +258,7 @@ def set_image_mode(on):
 
 def stop():
     p = STATE.get("proc")
+    STATE["proc"] = None                                # tells _watch this stop is on purpose
     if p and p.poll() is None:
         p.terminate()
         try:
@@ -291,6 +335,41 @@ class Preempted(Exception):
     """A background call was stopped because a chat message needs Qwen4 (two at once slows both a lot)."""
 
 
+class Dropped(RuntimeError):
+    """Qwen4 stopped in the middle of an answer (crashed or froze). Asking again starts it again."""
+
+
+QUIET = 40          # seconds without a single word before checking that Qwen4 is still alive
+_beat = [0.0]       # last sign of life from any call
+
+
+def _alive():
+    """/slots is answered by the same loop that runs the model, so a frozen graphics card can't fake it (/health can)."""
+    try:
+        with urllib.request.urlopen(config.LLAMA_URL + "/slots", timeout=150 if STATE.get("vision") else 40) as r:
+            r.read()
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+def _guard(end, resp):
+    """Runs beside one call. A long silence is normal while a long text is being read; being frozen isn't."""
+    while not end.wait(1):
+        if time.monotonic() - _beat[0] < QUIET:
+            continue
+        if _alive():
+            _beat[0] = time.monotonic()
+        elif not end.is_set() and time.monotonic() - _beat[0] >= QUIET:
+            _beat[0] = time.monotonic()                 # several calls can be waiting: only one restarts it
+            _kill("frozen, no answer")
+            if resp.get("r"):
+                _abort(resp["r"])
+            return
+
+
 _chat_active = [0]
 _chat_count_lock = threading.Lock()
 _background = set()   # open streams of background calls (research, check-ins, memory): a chat closes them at once
@@ -319,7 +398,7 @@ def _abort(resp):
 
 
 def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, temperature=None, purpose="chat",
-         on_text=None, on_thinking=None, tool_choice=None):
+         on_text=None, on_thinking=None, tool_choice=None, control=None):
     """One model call. Returns {"content", "tool_calls" [(name, args_dict)], "finish", "timings"}.
     on_text / on_thinking get streamed pieces (for the live reply in the window).
     purpose="chat" has priority: background calls wait for it, and are stopped (Preempted) if one starts."""
@@ -338,7 +417,7 @@ def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, tem
         _abort(resp)
     try:
         return _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, False,
-                     tool_choice)
+                     tool_choice, control)
     finally:
         with _chat_count_lock:
             _chat_active[0] -= 1
@@ -348,7 +427,7 @@ def chat(messages, tools=None, level=None, max_tokens=None, json_mode=False, tem
 
 
 def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, on_text, on_thinking, background,
-          tool_choice=None):
+          tool_choice=None, control=None):
     level = level or config.settings().get("reasoning", "low")
     body = {"messages": messages, "stream": True, "stream_options": {"include_usage": True}, "cache_prompt": True,
             "reasoning_effort": level, "id_slot": SLOTS.get(purpose, OTHER_SLOT)}
@@ -360,10 +439,16 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
         body["response_format"] = {"type": "json_object"}
     if temperature is not None:
         body["temperature"] = temperature
+    if purpose == "chat":
+        body["stop"] = ["[done in that turn"]          # an old history label: end there, never write it over and over
     if max_tokens:
         body["max_tokens"] = max_tokens + (config.THINK_HEADROOM.get(level, 0) if max_tokens > 1 else 0)
     cid = TRACK.start(purpose)
     content, calls, fin, timings = [], {}, None, None
+    end, held = threading.Event(), {}
+    _beat[0] = time.monotonic()
+    threading.Thread(target=_guard, args=(end, held), daemon=True).start()
+    stopped = lambda: control is not None and control.get("stop")
     try:
         if background:
             with _chat_count_lock:
@@ -373,10 +458,15 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
             resp = _post(body, stream=True)
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Qwen4 error {e.code}: {e.read().decode('utf-8', 'replace')[:300]}")
-        except OSError:
+        except (OSError, http.client.HTTPException) as e:
             if background and chat_active():
                 raise Preempted() from None
-            raise
+            raise Dropped(f"Qwen4 stopped answering ({type(e).__name__})") from None
+        held["r"] = resp
+        if control is not None:
+            control["response"] = resp
+            if control.get("stop"):
+                _abort(resp)
         if background:
             with _chat_count_lock:
                 _background.add(resp)
@@ -391,10 +481,9 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
                 raw = next(lines)
             except StopIteration:
                 break
-            except (OSError, ValueError, AttributeError):
-                if background and chat_active():   # closed by a chat: llama-server drops this request
-                    raise Preempted() from None
-                raise
+            except (OSError, ValueError, AttributeError, http.client.HTTPException):
+                break                              # cut off: sorted out below
+            _beat[0] = time.monotonic()
             if background and chat_active():
                 resp.close()                       # closing the stream makes llama-server stop this request
                 raise Preempted()
@@ -408,6 +497,13 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
                 ev = json.loads(payload)
             except json.JSONDecodeError:
                 continue
+            if ev.get("error"):
+                err = ev["error"]
+                err = str(err.get("message") if isinstance(err, dict) else err)[:300]
+                config.log("Qwen4 error mid-answer:", err)
+                if "compute" in err.lower():       # the graphics card failed: only a restart brings it back
+                    _kill(err)
+                raise Dropped(f"Qwen4 error: {err}")
             timings = ev.get("timings") or timings
             for ch in ev.get("choices") or []:
                 d = ch.get("delta") or {}
@@ -425,7 +521,14 @@ def _chat(messages, tools, level, max_tokens, json_mode, temperature, purpose, o
                     fn = tc.get("function") or {}
                     slot["name"] += fn.get("name") or ""
                     slot["args"] += fn.get("arguments") or ""
+        if fin is None and not stopped():          # every finished answer says why it ended; this one was cut off
+            if background and chat_active():       # closed by a chat: llama-server drops this request
+                raise Preempted()
+            raise Dropped("Qwen4 stopped in the middle of the answer")
     finally:
+        end.set()
+        if control is not None:
+            control.pop("response", None)
         TRACK.finish(cid, timings)
         if timings:
             t = timings

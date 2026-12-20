@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import db
+from . import db, prompts
 
 KEY = "pings_told"                      # topic|class|day -> time told
 LEARN_KEY = "pings_learn"               # app -> list of [time, "yes"/"no"]
@@ -231,12 +231,9 @@ def same_thing(title, when, candidates, ask_ai=True):
     from . import llm
     lst = "\n".join(f"{i + 1}) {c[0]} ({_day(c[1]) or 'no date'})" for i, c in enumerate(border))
     try:
-        r = llm.json_call(f"""Is the NEW item the same real-world thing as one of the KNOWN items (just worded
-differently)? Same class/meeting/deadline/plan = same. Different assignment, person or occasion = not the same.
-NEW: {title} ({_day(when) or 'no date'})
-KNOWN:
-{lst}
-JSON only: {{"same": number of the matching KNOWN item, or 0}}""", max_tokens=20, purpose="autopilot")       # not "screen": that would wipe Autopilot's pre-read instructions
+        r = llm.json_call(prompts.fill("same", new_item=title,
+        new_date=_day(when) or 'no date',
+        known_items=lst), max_tokens=20, purpose="autopilot")       # not "screen": that would wipe Autopilot's pre-read instructions
         n = int(r.get("same") or 0)
     except Exception:
         return "unsure", border[0]

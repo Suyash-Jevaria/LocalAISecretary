@@ -14,7 +14,7 @@ import urllib.parse
 from collections import Counter
 from datetime import datetime, timedelta
 
-from . import config, db
+from . import config, db, prompts
 
 db.run("""CREATE TABLE IF NOT EXISTS emails (id TEXT PRIMARY KEY, thread TEXT, sender TEXT, sender_email TEXT,
           subject TEXT, ts TEXT, summary TEXT DEFAULT '', category TEXT DEFAULT '', urgent INTEGER DEFAULT 0,
@@ -119,9 +119,7 @@ def learn_style(force=False):
             break
     if not samples:
         return ""
-    r = llm.json_call("Describe how this person writes emails, so someone could write replies that sound like them: "
-                      "length, greeting, sign-off and name, tone, punctuation, typical phrases. 4-6 short lines.\n\n"
-                      + "\n---\n".join(samples)[:7000] + '\n\nAnswer JSON: {"style": "..."}', max_tokens=300, purpose="side")
+    r = llm.json_call(prompts.fill("mail_style", sent_emails="\n---\n".join(samples)[:7000]), max_tokens=300, purpose="email")
     text = str(r.get("style") or "").strip()
     db.kv_set("mail_style", {"day": _now().strftime("%Y-%m-%d"), "text": text})
     return text
@@ -150,33 +148,16 @@ def _list_new(first_run):
 def _classify(msg, signals, labels):
     from . import llm
     fb = db.kv_get("mail_feedback") or {}
-    prompt = f"""You sort the user's new email. Today is {_now().strftime('%a %b %d %Y %I:%M %p')}.
-Signals the code found: {json.dumps(signals)}
-Senders the user said are NOT urgent: {', '.join(fb.get('not', [])[-15:]) or 'none'}. Senders they said ARE urgent: {', '.join(fb.get('yes', [])[-15:]) or 'none'}.
-Urgent = the user should see it within a few hours because a real person or institution needs something soon:
-a professor/school asking or warning them, a job/interview/internship step, a security or fraud alert, a payment that fails
-or is overdue, a reply to something they sent that asks something, or a personal deadline within ~48 hours.
-NOT urgent: newsletters, promos, marketing, scholarship/job listing digests, routine receipts, statements, renewal notices
-and shipping updates (unless something failed), and casual plans that aren't for today.
-needs_reply = a real person is asking the user something or waiting on them.
-items = things to put on the calendar or to-do list or people to remember:
- kind "event" (dated plan/meeting), "deadline" (something due), "task" (user promised or was asked to do something),
- "schedule_request" (asks to find a time to meet), "person" (introduces someone new to the user).
-Answer compact JSON, leave out empty fields:
-{{"category": "school|jobs|money|people|newsletter|promo|updates|other", "urgent": false, "why": "few words",
- "needs_reply": false, "summary": "one line, max 120 chars", "items": [{{"kind": "...", "title": "...", "date": "YYYY-MM-DD",
- "time": "HH:MM", "tz": "time zone written with the time, e.g. EST or London", "with": "",
- "quote": "exact words, max 80 chars"}}], "bill": {{"service": "", "amount": "$", "due": "YYYY-MM-DD",
- "recurring": true}}}}
-
-EMAIL
-From: {msg['from']}
-To: {msg['to']}
-Subject: {msg['subject']}
-Labels: {', '.join(labels)}
-
-{msg['body'][:5000]}"""
-    return llm.json_call(prompt, max_tokens=500, purpose="side")
+    prompt = prompts.fill("mail_sort", now=_now().strftime('%a %b %d %Y %I:%M %p'),
+        signals=json.dumps(signals),
+        not_urgent_senders=', '.join(fb.get('not', [])[-15:]) or 'none',
+        urgent_senders=', '.join(fb.get('yes', [])[-15:]) or 'none',
+        sender=msg['from'],
+        to=msg['to'],
+        subject=msg['subject'],
+        labels=', '.join(labels),
+        email_text=msg['body'][:5000])
+    return llm.json_call(prompt, max_tokens=500, purpose="email")
 
 
 QUOTED = re.compile(r"\n(On .{5,120}wrote:|-{2,} ?Original Message|From: .{3,120}\nSent: |_{10,})", re.S)
@@ -213,17 +194,10 @@ def _write_reply(thread, subject):
     """Qwen4 writes the reply from the whole thread, in the user's style. Never accepts or promises anything."""
     from . import llm
     style = learn_style()
-    r = llm.json_call(f"""Write a reply to the LAST message of this email thread AS the user, in their style. Keep it
-short and natural, and use the earlier messages for context (don't repeat what was already said or asked).
-Never accept, decline, agree to, or promise anything on the user's behalf, and never invent facts: where the user must
-decide or add information, leave a clear [bracket] like [yes/no], [your answer] or [time that works]. No subject line.
-How the user writes: {style or 'short, friendly, plain'}
-Today: {_now().strftime('%a %b %d')}
-
-THREAD "{subject[:150]}" (oldest first):
-{thread}
-
-Answer JSON: {{"reply": "..."}}""", max_tokens=500, purpose="side")
+    r = llm.json_call(prompts.fill("mail_reply", your_style=style or 'short, friendly, plain',
+        today=_now().strftime('%a %b %d'),
+        subject=subject[:150],
+        thread=thread), max_tokens=500, purpose="email")
     return str(r.get("reply") or "").strip()
 
 

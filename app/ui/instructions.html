@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Secretary: Instructions</title>
+<style>
+ * { box-sizing:border-box; }
+ body { margin:0; }
+ p.lead { color:var(--mid); margin:0 0 18px; max-width:70ch; }
+ .tabs { display:flex; gap:8px; margin:0 0 14px; flex-wrap:wrap; }
+ html body .tabs button[aria-selected="true"] { border-color:var(--acc); color:var(--acc); }
+ .item { border-bottom:1px solid var(--line); }
+ html body .head { display:flex; align-items:center; gap:12px; width:100%; text-align:left; border:0; border-radius:0; padding:14px 4px; color:var(--ink); }
+ .head .g { flex:1; min-width:0; } .head .t { font-size:15px; } .head .s { color:var(--mid); font-size:13px; }
+ .head .z { color:var(--dim); font-size:13px; white-space:nowrap; } .head .e { color:var(--acc); font-size:13px; white-space:nowrap; }
+ .body { padding:2px 4px 18px; }
+ html body textarea { width:100%; resize:vertical; line-height:1.55; }
+ textarea.big { min-height:150px; } textarea.small { min-height:44px; }
+ .in { margin-top:12px; } .in label { display:block; color:var(--mid); font-size:13px; margin-bottom:4px; }
+ .names { color:var(--mid); font-size:13px; margin:8px 0 0; } .names code { font:13px Consolas,monospace; color:var(--ink); margin-right:8px; white-space:nowrap; }
+ .warn { color:var(--due); font-size:13px; margin:8px 0 0; } .row { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+ .msg { color:var(--mid); font-size:13px; } .org { white-space:pre-wrap; color:var(--mid); border-left:2px solid var(--line2); padding:2px 0 2px 12px; margin:12px 0 0; font-size:14px; max-height:320px; overflow:auto; }
+ button:disabled { opacity:.4; cursor:default; } [hidden] { display:none !important; }
+</style></head><body>
+<div class="top"><span class="k">Instructions</span></div>
+<p class="lead">What Qwen4 is told before it answers. Changes stay on this PC and work from the next reply, which can be slower once while Qwen4 reads them again.
+Emails, texts and calendar changes always wait for your Approve, whatever you write here.</p>
+<div class="tabs" role="tablist"></div>
+<div id="list"></div>
+<script>
+const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const GROUPS = [["main", "Main"], ["tools", "Tools"], ["jobs", "Jobs"]], draft = {}, open = new Set(["main"]);   // draft: typed but not saved yet
+let items = [], max = 12000, tab = "main";
+const size = n => "about " + Math.max(1, Math.round(n / 4.2)).toLocaleString() + " tokens";
+const parts = i => [i, ...(i.inputs || [])], now = p => p.id in draft ? draft[p.id] : p.text, dirty = i => parts(i).some(p => now(p) !== p.text);
+async function post(changes) {
+  const r = await fetch("/api/prompts", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({changes})}), d = await r.json();
+  if (!r.ok) throw new Error(d.error || "Couldn't save"); items = d.items; max = d.max; }
+function tabs() { const t = $(".tabs"); t.textContent = ""; for (const [k, n] of GROUPS) { const b = el("button", "", n + (items.some(i => i.group === k && dirty(i)) ? " •" : "")); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", k === tab);
+  b.onclick = () => { tab = k; draw(); }; t.append(b); } }
+function fit(a) { a.style.height = "auto"; a.style.height = Math.min(620, a.scrollHeight + 4) + "px"; }
+function box(i, said) {
+  const w = el("div", "item"), h = el("button", "head"), g = el("div", "g"), z = el("span", "z"), e = el("span", "e"), b = el("div", "body"); g.append(el("div", "t", i.title), el("div", "s", i.help)); h.append(g, e, z); w.append(h, b);
+  h.setAttribute("aria-expanded", open.has(i.id)); b.hidden = !open.has(i.id); h.onclick = () => { open.has(i.id) ? open.delete(i.id) : open.add(i.id); b.hidden = !b.hidden; h.setAttribute("aria-expanded", !b.hidden); if (!b.hidden) b.querySelectorAll("textarea").forEach(fit); };
+  const warn = el("div", "warn"), save = el("button", "go", "Save"), undo = el("button", "", "Undo changes"), reset = el("button", "", "Reset to original"), see = el("button", "", "Show original"), msg = el("span", "msg", said || "");
+  const org = el("div", "org", parts(i).map(p => (p === i ? "" : p.title + ": ") + p.original).join("\n\n")); org.hidden = true;
+  function look() { const all = parts(i), d = dirty(i), gone = i.names.filter(n => !now(i).includes("{" + n + "}")), long = all.some(p => now(p).length > max), none = all.some(p => !now(p).trim());
+    z.textContent = size(all.reduce((s, p) => s + now(p).length, 0)); e.textContent = d ? "not saved" : all.some(p => p.edited) ? "edited" : "";
+    warn.textContent = long ? "Too long: the limit is " + max.toLocaleString() + " characters." : none ? "It can't be empty." : gone.length ? "Missing " + gone.map(n => "{" + n + "}").join(", ") + ". Qwen4 won't get that information." : ""; warn.hidden = !warn.textContent;
+    save.disabled = !d || long || none; save.textContent = gone.length && d ? "Save anyway" : "Save"; undo.hidden = !d; reset.hidden = see.hidden = !all.some(p => p.edited || now(p) !== p.original); if (see.hidden) org.hidden = true; tabs(); }
+  for (const p of parts(i)) { const a = el("textarea", p === i ? "big" : "small"); a.value = now(p); a.spellcheck = false; a.setAttribute("aria-label", p.title); a.oninput = () => { draft[p.id] = a.value; msg.textContent = ""; fit(a); look(); };
+    if (p === i) { b.append(a); if (i.names.length) { const n = el("div", "names", "Filled in when it runs: "); i.names.forEach(x => n.append(el("code", "", "{" + x + "}"))); b.append(n); } }
+    else { const d = el("div", "in"); d.append(el("label", "", p.title), a); b.append(d); } }
+  async function send(ch, note) { try { await post(ch); parts(i).forEach(p => delete draft[p.id]); const n = items.find(x => x.id === i.id), y = box(n, note); w.replaceWith(y); y.querySelectorAll("textarea").forEach(fit); tabs(); } catch (x) { msg.textContent = x.message; } }
+  save.onclick = () => send(Object.fromEntries(parts(i).filter(p => now(p) !== p.text).map(p => [p.id, now(p)])), "Saved");
+  reset.onclick = () => send(Object.fromEntries(parts(i).map(p => [p.id, null])), "Back to the original");
+  undo.onclick = () => { parts(i).forEach(p => delete draft[p.id]); const y = box(i); w.replaceWith(y); y.querySelectorAll("textarea").forEach(fit); tabs(); };
+  see.onclick = () => { org.hidden = !org.hidden; see.textContent = org.hidden ? "Show original" : "Hide original"; };
+  const r = el("div", "row"); r.append(save, undo, reset, see, msg); b.append(warn, r, org); look(); return w; }
+function draw() { tabs(); const l = $("#list"); l.textContent = ""; items.filter(i => i.group === tab).forEach(i => l.append(box(i))); l.querySelectorAll("textarea").forEach(a => { if (a.offsetParent) fit(a); }); }
+addEventListener("beforeunload", e => { if (items.some(dirty)) e.preventDefault(); });
+fetch("/api/prompts").then(r => r.json()).then(d => { items = d.items; max = d.max; draw(); }).catch(() => { $("#list").textContent = "Couldn't load the instructions. Close this page and open it again."; });
+</script></body></html>

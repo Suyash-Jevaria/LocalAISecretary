@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import config, db, tz
+from . import config, db, prompts, tz
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 RULES = {
@@ -130,40 +130,17 @@ def _dates():
                      + (" (TODAY)" if i == 0 else " (TOMORROW)" if i == 1 else "") for i in range(14))
 
 
-READ_RULES = """You help the user stay on top of plans. You get text read from the user's screen (OCR, may be messy).
-Find ONLY things that matter to the user personally:
-- "schedule_request": someone ELSE asks the user to find a time to meet/call/chat/have coffee, and the user must pick
-  a time (not when a time is already agreed; not the user's own message offering times; "with" = that person, never
-  the user)
-- "event": a specific meeting, class, appointment, plan or party with a date (and time if given), including a time that
-  was just agreed in a chat
-- "deadline": something due / an exam or quiz / a submission with a date
-- "task": something the user promised to do ("I'll send it tonight") or was asked to do ("can you send me the notes?")
-- "person": the user just met someone new or got their contact details ("nice meeting you", an intro, a shared number);
-  title = the person's name, quote = what was said about them
-Only count things addressed to or written by the user: their messages, emails, invites, their classes and assignments.
-Ignore ads, news, articles, documentation, READMEs, example or demo text, screenshots shown inside web pages, event
-listings, web pages about other people, menus, code, the user's own calendar or to-do lists, and anything in the past.
-When unsure whether something is really for the user, leave it out. If nothing matters, return {"items": []}.
-Dates: "this Friday" = the next Friday within 7 days; "early next week" = next Mon-Tue; "next week" = next Mon-Fri.
-If they give several ranges ("Tue 2-4pm or Thu 10-12"), list each one in "windows", in their own clock.
-Answer compact JSON only. Leave out any field that's empty or unknown:
-{"items": [{"kind": "schedule_request|event|deadline|task|person", "title": "short, e.g. Coffee with Sam", "with": "person",
- "date": "YYYY-MM-DD", "time": "HH:MM", "duration_min": 60, "earliest_date": "YYYY-MM-DD", "latest_date": "YYYY-MM-DD",
- "earliest_time": "HH:MM (after 6pm = 18:00)", "latest_time": "HH:MM (before noon = 12:00)", "tz": "time zone
- written with the time or where they say they are, e.g. EST, Central or London", "windows": [{"date": "YYYY-MM-DD",
- "from": "HH:MM", "to": "HH:MM"}], "sure": false only if guessing, "quote": "the exact words, max 80 chars"}]}"""
 
 
 def read_snippet(item):
     from . import llm
     # The fixed instructions come first and never change, so Qwen4 keeps them in memory between reads and only has to
     # read the new screen text (much faster). Today's dates change once a day; the screen text goes last.
-    prompt = f"""{READ_RULES}
-Dates: {_dates()}. Now: {config.now().strftime('%a %b %d %I:%M %p')}.
-App: {item['app']} | Window: {item['title'][:120]}
-SCREEN TEXT:
-{item['snippet']}"""
+    prompt = prompts.fill("screen", dates=_dates(),
+        now=config.now().strftime('%a %b %d %I:%M %p'),
+        app=item['app'],
+        window=item['title'][:120],
+        screen_text=item['snippet'])
     r = llm.json_call(prompt, max_tokens=500, purpose="screen")
     out = []
     for it in (r.get("items") or [])[:5]:

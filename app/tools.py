@@ -109,7 +109,8 @@ def calendar(a):
         end = parse_when(a.get("end")) or start + timedelta(days=7)
         if end <= start:
             end = start + timedelta(days=1)
-        ev = google.list_events(start, end, a.get("query") or None)
+        missed = []
+        ev = google.list_events(start, end, a.get("query") or None, missed)
         slim = []                                   # less for Qwen4 to read (faster replies); full notes via action=get
         for e in ev:
             e = {k: v for k, v in e.items() if v not in (None, "", False, [])}
@@ -117,8 +118,11 @@ def calendar(a):
                 e["notes"] = e["notes"][:160].rstrip() + "… (more: action=get)"
             slim.append(e)
         ev = slim
-        return {"from": google._fmt(start), "until": google._fmt(end), "events": ev,
-                "note": None if ev else "no events in that range"}
+        note = None if ev else "no events in that range"
+        if missed:
+            note = f"INCOMPLETE: Google couldn't open {', '.join(missed)} just now. Tell the user what's missing."
+        return {"today": config.now().strftime("%a %b %d"), "from": google._fmt(start), "until": google._fmt(end), "events": ev,
+                "note": note}
     if act == "get":                                 # read-only: one event with its full notes
         if not a.get("id"):
             return {"error": "id is required (list events first)"}
@@ -434,6 +438,10 @@ def run(name, args):
     except google.NotConnected as e:
         return {"error": str(e)}
     except (ValueError, RuntimeError) as e:
+        if name in ("gmail", "calendar") and re.match(r"Google said (429|5\d\d)", str(e)):
+            return {"error": f"{name}: {e}", "tell_user": "Google itself had a problem, even after several tries. Say that in one or "
+                    "two sentences and that they can ask again in a minute. Don't call this tool again now, and don't list "
+                    "emails or events from earlier replies: they're out of date."}
         return {"error": f"{name}: {e}"}
     except Exception as e:
         config.log("tool error", name, type(e).__name__, e)
@@ -441,4 +449,5 @@ def run(name, args):
 
 
 def as_text(result):
-    return json.dumps(result, ensure_ascii=False, default=str)[:12000]
+    t = json.dumps(result, ensure_ascii=False, default=str)
+    return t if len(t) <= 12000 else t[:12000] + "… (CUT SHORT: there is more than this. Tell the user the list isn't complete.)"

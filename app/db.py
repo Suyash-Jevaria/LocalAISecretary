@@ -148,7 +148,60 @@ def session():
 
 
 def new_session():
-    kv_set("session", session() + 1)
+    """Always a number no chat has used, so after reopening an old chat a new one can't run into a later one."""
+    with _lock:
+        kv_set("session", max(session(), q("SELECT MAX(session) n FROM messages", one=True)["n"] or 0) + 1)
+
+
+VIEW = {"session": None, "limit": 120}     # a reopened chat shows enough messages to reach the one that was searched for
+
+
+def open_session(sid, mid=None):
+    """Make a past chat the current one; mid = a message that has to be in view."""
+    if not q("SELECT 1 FROM messages WHERE session=? LIMIT 1", (sid,), one=True):
+        raise ValueError("That chat isn't there anymore.")
+    back = q("SELECT COUNT(*) n FROM messages WHERE session=? AND id>=?", (sid, mid), one=True)["n"] if mid else 0
+    VIEW.update(session=sid, limit=max(120, min(back + 10, 1500)))
+    kv_set("session", sid)
+
+
+def rename_session(sid, title):
+    titles = kv_get("chat_titles", {}) or {}
+    titles.pop(str(sid), None)
+    if title.strip():
+        titles[str(sid)] = " ".join(title.split())[:80]
+    kv_set("chat_titles", titles)
+
+
+def past_chats(query="", limit=100):
+    """The chats (newest first), or with words only those that have all of them, in their name or in one message."""
+    titles = kv_get("chat_titles", {}) or {}
+    words = re.findall(r"\w+", query.lower())[:12]
+    if query.strip() and not words:
+        return {"chats": [], "total": 0}
+    hits = {}
+    if words:
+        rows = q("SELECT m.id, m.session, m.role, snippet(messages_fts, 0, char(2), char(3), ' ... ', 18) AS snip "
+                 "FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid WHERE messages_fts MATCH ? ORDER BY m.id DESC",
+                 (" ".join(f'"{w}"*' for w in words),))
+        for r in rows:
+            h = hits.setdefault(r["session"], {"mid": r["id"], "snip": r["snip"], "who": r["role"], "hits": 0})
+            h["hits"] += 1
+        for sid, t in titles.items():
+            if all(w in t.lower() for w in words):
+                hits.setdefault(int(sid), {"mid": None, "snip": "", "who": "", "hits": 0})
+    chats = q("SELECT session AS id, COUNT(*) AS n, MIN(id) AS first, MAX(id) AS last FROM messages GROUP BY session ORDER BY last DESC")
+    if words:
+        chats = [c for c in chats if c["id"] in hits]
+    total, cur = len(chats), session()
+    for c in chats[:limit]:
+        m = q("SELECT substr(text, 1, 200) t FROM messages WHERE session=? AND role='user' ORDER BY id LIMIT 1", (c["id"],), one=True) \
+            or q("SELECT substr(text, 1, 200) t FROM messages WHERE id=?", (c["first"],), one=True)
+        c["title"] = titles.get(str(c["id"])) or " ".join(m["t"].split())[:80]
+        c["ts"] = q("SELECT ts FROM messages WHERE id=?", (c["last"],), one=True)["ts"]
+        c["current"] = c["id"] == cur
+        c.update(hits.get(c["id"], {}))
+    return {"chats": chats[:limit], "total": total}
 
 
 def add_message(role, text, source="app", tools=None, ts=None, sess=None):
@@ -157,14 +210,98 @@ def add_message(role, text, source="app", tools=None, ts=None, sess=None):
                 json.dumps(tools) if tools is not None else None))
 
 
-def messages(sess=None, limit=200):
-    rows = q("SELECT * FROM messages WHERE session=? ORDER BY id DESC LIMIT ?", (sess or session(), limit))
+def messages(sess=None, limit=200, before=None):
+    rows = q("SELECT * FROM messages WHERE session=? AND id<? ORDER BY id DESC LIMIT ?",
+             (sess or session(), before or 9223372036854775807, limit))
     for r in rows:
         r["tools"] = json.loads(r["tools"]) if r["tools"] else None
     return rows[::-1]
 
 
 # ---- notes / to-dos / memories ("profile")
+# Alternative replies are local to a message and disappear with it.
+_con.executescript("""
+CREATE TABLE IF NOT EXISTS chat_versions (
+    message_id INTEGER PRIMARY KEY, selected INTEGER NOT NULL, variants TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS chat_versions_delete AFTER DELETE ON messages BEGIN
+    DELETE FROM chat_versions WHERE message_id=old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS chat_text_index AFTER UPDATE OF text ON messages BEGIN
+    INSERT INTO messages_fts(messages_fts,rowid,text) VALUES('delete',old.id,old.text);
+    INSERT INTO messages_fts(rowid,text) VALUES(new.id,new.text);
+END;
+""")
+
+
+def chat_view():
+    with _lock:
+        rows = messages(limit=VIEW["limit"] if VIEW["session"] == session() else 120)
+        if rows:
+            meta = {r["message_id"]: r for r in q(
+                "SELECT message_id, selected, json_array_length(variants) AS total FROM chat_versions "
+                "WHERE message_id BETWEEN ? AND ?", (rows[0]["id"], rows[-1]["id"]))}
+            for row in rows:
+                row.update(meta.get(row["id"], {}))
+        return rows
+
+
+def target_turn(uid):
+    pair = q("SELECT * FROM messages WHERE session=? AND id>=? ORDER BY id LIMIT 2", (session(), uid))
+    if (len(pair) != 2 or pair[0]["id"] != uid or pair[0]["role"] != "user"
+            or pair[1]["role"] != "assistant" or any(m["source"] != "app" for m in pair)):
+        raise ValueError("This turn is no longer available.")
+    return pair
+
+
+def _version(mid, index=None, extra=None):
+    row = q("SELECT * FROM messages WHERE session=? AND id=? AND role='assistant' AND source='app'",
+            (session(), mid), one=True)
+    if not row:
+        raise ValueError("Reply unavailable.")
+    saved = q("SELECT variants FROM chat_versions WHERE message_id=?", (mid,), one=True)
+    versions = json.loads(saved["variants"]) if saved else [
+        [row["text"], row["tools"], kv_get("chat_cutoff") == mid]]
+    if extra is not None:
+        index = len(versions)
+        versions.append(extra)
+    if type(index) is not int or not 0 <= index < len(versions):
+        raise ValueError("Version unavailable.")
+    text, labels, truncated = versions[index]
+    run("INSERT OR REPLACE INTO chat_versions VALUES(?,?,?)", (mid, index, json.dumps(versions)))
+    run("UPDATE messages SET text=?, tools=? WHERE id=?", (text, labels, mid))
+    if messages(limit=1)[0]["id"] == mid:
+        kv_set("chat_cutoff", mid if truncated else None)
+    return mid
+
+
+def chat_commit(job, text="", reply="", labels=None, truncated=False):
+    # Validate before deleting. An error or a cancelled empty turn leaves history intact.
+    with _lock:
+        _con.execute("BEGIN IMMEDIATE")
+        try:
+            if job.get("select_id"):
+                mid = _version(job["select_id"], job["index"])
+            else:
+                if job.get("target"):
+                    user, answer = target_turn(job["target"])
+                    if (user, answer) != tuple(job["pair"]) or messages(limit=1)[0]["id"] != job["last_id"]:
+                        raise ValueError("History changed. Please retry.")
+                if job.get("mode") == "retry":
+                    mid = _version(answer["id"], extra=[reply, json.dumps(labels) if labels else answer["tools"], truncated])
+                else:
+                    if job.get("mode") == "edit":
+                        run("DELETE FROM messages WHERE session=? AND id>=?", (session(), user["id"]))
+                    add_message("user", text, job["source"], ts=job.get("ts"))
+                    mid = add_message("assistant", reply, job["source"], tools=labels)
+                    kv_set("chat_cutoff", mid if truncated else None)
+            _con.execute("COMMIT")
+            return mid
+        except Exception:
+            _con.execute("ROLLBACK")
+            raise
+
+
+
 def notes(kind=None, include_done=False):
     sql, args = "SELECT * FROM notes WHERE 1=1", []
     if kind:

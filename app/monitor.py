@@ -10,7 +10,7 @@ from collections import deque
 from . import config
 
 WHO = {"chat": "You", "quick": "Quick", "research": "Research", "screen": "Autopilot", "autopilot": "Autopilot",
-       "side": "Side job", "checkin": "Check-in", "memory": "Memory", "warmup": "Warm-up"}
+       "side": "Side job", "email": "Email", "people": "People", "checkin": "Check-in", "memory": "Memory", "warmup": "Warm-up"}
 TOOL = {"gmail": "Gmail", "calendar": "Calendar", "web_search": "Web", "read_page": "Web", "canvas": "Canvas",
         "people": "People", "notes": "Notes", "memory_search": "Past chats", "research": "Research",
         "text_message": "Texts", "my_sources": "Sources"}
@@ -20,6 +20,8 @@ _lock = threading.RLock()
 _calls = {}               # call id -> {"req", "start", "first", "ticks"}
 _open = {}                # purpose -> the request being worked on
 _log = []                 # finished requests, newest first
+_uses = {}                # tool name -> times used since the start, so even a split-second use gets shown
+_asks = {}                # who asked -> requests since the start, for the same reason
 _chat = {"ctx": 0}        # how full the chat's memory is (tokens)
 _phone = {"in": 0, "out": 0}   # Telegram messages received and sent since the start (counts only, never the text)
 
@@ -74,6 +76,7 @@ def _request(purpose):
         req = {"purpose": purpose, "who": WHO.get(purpose, "Side job"), "s": [], "cur": None, "idle": time.time()}
         if purpose != "warmup":
             _today(lambda d: d["hours"].__setitem__(config.now().hour, d["hours"][config.now().hour] + 1))
+        _asks[req["who"]] = _asks.get(req["who"], 0) + 1
     _open[purpose] = req
     return req
 
@@ -144,6 +147,7 @@ def _tool_start(name):
         if "chat" in _open:
             _seg(_open["chat"], "tool", label)
         if label:
+            _uses[label] = _uses.get(label, 0) + 1
             _today(lambda d: d["tools"].__setitem__(label, d["tools"].get(label, 0) + 1))
 
 
@@ -152,6 +156,29 @@ def _tool_end():
     with _lock:
         if "chat" in _open:
             _close(_open["chat"], time.time())
+
+
+@contextlib.contextmanager
+def work(purpose, label):
+    """Around one step a background job does without Qwen4, such as a research web search."""
+    _work_start(purpose, label)
+    try:
+        yield
+    finally:
+        _work_end(purpose)
+
+
+@_safe
+def _work_start(purpose, label):
+    with _lock:
+        _seg(_request(purpose), "tool", label)
+        _uses[label] = _uses.get(label, 0) + 1
+
+
+@_safe
+def _work_end(purpose):
+    with _lock:
+        _finish(purpose)
 
 
 @_safe
@@ -290,6 +317,7 @@ def live():
                "job": _pack(req, now) if req else None, "log": [_pack(r, now) for r in _log],
                "day": {k: d[k] for k in ("read", "cached", "wrote", "best", "first", "hours")},
                "top_tool": max(tools, key=tools.get) if tools else "",
-               "ctx": round(100 * _chat["ctx"] / config.CTX), "phone": dict(_phone)}
+               "ctx": round(100 * _chat["ctx"] / config.CTX), "phone": dict(_phone),
+               "uses": dict(_uses), "asks": dict(_asks)}
     out.update(hardware())
     return out

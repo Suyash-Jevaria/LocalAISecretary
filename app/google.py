@@ -272,7 +272,7 @@ def api(method, url, params=None, body=None):
     if params:
         url += "?" + urllib.parse.urlencode(params, doseq=True)
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    for attempt in (1, 2):
+    for attempt in (1, 2, 3, 4):
         req = urllib.request.Request(url, data=data, method=method,
                                      headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
         try:
@@ -283,6 +283,9 @@ def api(method, url, params=None, body=None):
             if e.code == 401 and attempt == 1:
                 with _tlock:
                     _token.update(value=None, expires=0)
+                continue
+            if method.upper() == "GET" and e.code in (429, 500, 502, 503, 504) and attempt < 4:
+                time.sleep((0.5, 1.5, 3)[attempt - 1])   # a hiccup at Google: ask again. Reads only, a change never runs twice
                 continue
             try:
                 msg = json.loads(e.read()).get("error", {}).get("message", "")
@@ -319,17 +322,31 @@ def _fmt(d):
     return d.strftime("%a %b %d, %I:%M %p").replace(" 0", " ")
 
 
+def _day_word(first, last):
+    """'today', 'tomorrow', 'in 5 days', '2 days ago': worked out here, so Qwen4 never has to."""
+    t = config.now().date()
+    n = (first - t).days
+    if n <= 0 <= (last - t).days:
+        return "today" if first == last else "going on now"
+    if n > 0:
+        return "tomorrow" if n == 1 else f"in {n} days"
+    n = (t - last).days
+    return "yesterday" if n == 1 else f"{n} days ago"
+
+
 def _event_out(e, cal):
     s, en = e.get("start", {}), e.get("end", {})
     all_day = "date" in s
     if all_day:
         start = datetime.fromisoformat(s["date"]).strftime("%a %b %d")
         last = datetime.fromisoformat(en.get("date", s["date"])) - timedelta(days=1)
+        day = _day_word(datetime.fromisoformat(s["date"]).date(), max(last, datetime.fromisoformat(s["date"])).date())
         end = last.strftime("%a %b %d") if en.get("date") and last.date() != datetime.fromisoformat(s["date"]).date() else ""
     else:
+        day = _day_word(_local(s["dateTime"]).date(), _local(en.get("dateTime") or s["dateTime"]).date())
         start, end = _fmt(_local(s["dateTime"])), _local(en["dateTime"]).strftime("%I:%M %p").lstrip("0") if en.get("dateTime") else ""
     _event_cal[e["id"]] = cal["id"]
-    out = {"id": e["id"], "title": e.get("summary", "(no title)"), "start": start, "end": end, "all_day": all_day}
+    out = {"id": e["id"], "title": e.get("summary", "(no title)"), "start": start, "end": end, "day": day, "all_day": all_day}
     if e.get("location"):
         out["location"] = e["location"]
     if not cal["primary"]:
@@ -339,8 +356,9 @@ def _event_out(e, cal):
     return out
 
 
-def list_events(start, end, query=None):
-    found = []
+def list_events(start, end, query=None, missed=None):
+    """missed: a list that gets the names of calendars Google couldn't read."""
+    found, failed = [], []
     for cal in calendars():
         p = {"timeMin": start.isoformat(), "timeMax": end.isoformat(), "singleEvents": "true", "orderBy": "startTime",
              "maxResults": 100}
@@ -350,10 +368,15 @@ def list_events(start, end, query=None):
             items = api("GET", f"{CAL}/calendars/{urllib.parse.quote(cal['id'])}/events", p).get("items", [])
         except RuntimeError as e:
             config.log("calendar list failed for one calendar:", e)
+            failed.append((cal.get("name") or "a calendar", e))
             continue
         for e in items:
             if e.get("status") != "cancelled":
                 found.append((e.get("start", {}).get("dateTime") or e.get("start", {}).get("date"), _event_out(e, cal)))
+    if failed and len(failed) == len(calendars()):
+        raise failed[0][1]                         # nothing could be read: that isn't "no events"
+    if missed is not None:
+        missed += [n for n, _ in failed]
     found.sort(key=lambda x: _local(x[0]) if "T" in x[0] else datetime.fromisoformat(x[0]).replace(tzinfo=config.now().tzinfo))
     return [f for _, f in found]
 
@@ -454,14 +477,24 @@ def _short_from(v):
 def search_mail(query="", limit=10):
     query = query or "in:inbox"
     ids = api("GET", GMAIL + "/messages", {"q": query, "maxResults": max(1, min(int(limit or 10), 25))}).get("messages", [])
-    out = []
+    out, failed = [], None
     for m in ids:
-        full = api("GET", f"{GMAIL}/messages/{m['id']}", {"format": "metadata",
-                                                            "metadataHeaders": ["From", "Subject", "Date"]})
+        try:
+            full = api("GET", f"{GMAIL}/messages/{m['id']}", {"format": "metadata",
+                                                                "metadataHeaders": ["From", "Subject", "Date"]})
+        except RuntimeError as e:                  # one email Google can't open doesn't hide the rest
+            if failed and not out:
+                raise                              # nothing but errors: stop asking
+            failed = e
+            continue
         h = _headers(full)
         out.append({"id": m["id"], "from": _short_from(h.get("from")), "subject": h.get("subject", "(no subject)"),
                     "date": _fmt(datetime.fromtimestamp(int(full.get("internalDate", 0)) / 1000).astimezone()),
                     "unread": "UNREAD" in full.get("labelIds", []), "snippet": html.unescape(full.get("snippet", ""))})
+    if failed and not out:
+        raise failed
+    if len(out) < len(ids):
+        config.log(f"gmail: {len(ids) - len(out)} of {len(ids)} emails couldn't be opened")
     return out
 
 

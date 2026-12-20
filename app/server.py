@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, monitor, pages, recycle, research, telegram, watcher, window
+from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, monitor, pages, prompts, recycle, research, telegram, tools, watcher, window
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
@@ -57,8 +57,13 @@ def state():
             jobs.append({"id": j["id"], "elapsed": int(time.time() - j["started"]), "steps": j["steps"][-6:],
                          "now": j["now"], "partial": j["partial"][-4000:], "text": j["text"]})
     s = config.settings()
-    return {"conversation": [{"role": m["role"], "text": m["text"], "ts": m["ts"], "source": m["source"],
-                              "tools": m["tools"]} for m in db.messages(limit=120)],
+    conversation = db.chat_view()
+    cutoff = db.kv_get("chat_cutoff")
+    return {"continue_id": cutoff if conversation and conversation[-1]["id"] == cutoff else None,
+            "conversation": [{"role": m["role"], "text": m["text"] if m["role"] == "user" or "[done in that" not in m["text"]
+                              else agent.TAG_RE.sub("", m["text"]).strip(), "ts": m["ts"], "source": m["source"],
+                              "tools": m["tools"], "id": m["id"], "selected": m.get("selected", 0),
+                              "total": m.get("total", 1)} for m in conversation],
             "jobs": jobs,
             "todos": db.notes("todo"), "memories": db.notes("profile"), "notes": db.notes("note"),
             "about": db.kv_get("about", ""),
@@ -120,6 +125,11 @@ class Handler(BaseHTTPRequestHandler):
                     "</style>", "html body h1{font:700 22px var(--sans);letter-spacing:0;text-transform:none}"
                                 "html body button{background:var(--acc)!important;color:#0a0c10!important;border:0!important}</style>", 1)
             return self._send(200, doc.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/instructions":                 # Settings > Instructions: read and edit what Qwen4 is told
+            with open(os.path.join(config.UI, "instructions.html"), encoding="utf-8") as f:
+                return self._send(200, pages.app_page(f.read(), "#ffd9a8", "Instructions").encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/api/prompts":
+            return self._send(200, prompts.catalog(tools.SCHEMAS, tools.LABELS))
         if u.path == "/theme.css":                    # shared look for every page (colors per kind of thing)
             from .pages import THEME_CSS
             return self._send(200, THEME_CSS.encode("utf-8"), "text/css; charset=utf-8")
@@ -136,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "tidy": db.kv_get("mail_tidy") or {}, "counts": dict(counts),
                                     "bills": db.q("SELECT service, amount, due, recurring, ts FROM bills ORDER BY ts DESC LIMIT 30"),
                                     "style": (db.kv_get("mail_style") or {}).get("text", "")})
+        if u.path == "/api/chats":                    # past chats: the list, or a search in all of them
+            qs3 = urllib.parse.parse_qs(u.query)
+            return self._send(200, db.past_chats((qs3.get("q") or [""])[0][:200]))
         if u.path == "/api/people":                   # the People page: search / filter / tags
             from . import people
             qs2 = urllib.parse.parse_qs(u.query)
@@ -173,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, state())
         if u.path == "/api/monitor":                  # the Brain panel (names and numbers only)
             return self._send(200, {**monitor.live(), "approve": db.q("SELECT COUNT(*) n FROM actions WHERE status='waiting'", one=True)["n"],
-                                    "model": llm.STATE["status"], "minimized": window.minimized(), "covered": window.covered()})
+                                    "model": llm.STATE["status"], "minimized": window.minimized(), "covered": window.covered(), "images": imagegen.live()})
         if u.path == "/brain.js":
             return self._file("brain.js", "text/javascript; charset=utf-8")
         if u.path == "/api/stats":
@@ -355,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
-        sent, last_meta = 0, None
+        sent, last_meta, told = 0, None, 0
 
         def emit(obj):
             self.wfile.write(b"data: " + json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n\n")
@@ -363,6 +376,10 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             while True:
+                thinking = job.get("thinking") or ""       # what Qwen4 is thinking, shown above the reply
+                if len(thinking) > told:
+                    emit({"th": thinking[told:]})
+                    told = len(thinking)
                 text = job["partial"]
                 if len(text) < sent:                       # a new round started (after a tool ran)
                     emit({"reset": True})
@@ -379,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                     last_meta = meta
                 if job["done"]:
                     s = llm.TRACK.summary(job["started"], purpose="chat")
-                    emit({"done": True, "reply": job["reply"], "tokens": s["gen_tokens"], "tps": s["gen_tps"],
+                    emit({"done": True, "failed": bool(job.get("failed")), "saved": job.get("saved"), "reply": job["reply"], "tokens": s["gen_tokens"], "tps": s["gen_tps"],
                           "elapsed": round(time.time() - job["started"], 1)})
                     return None
                 time.sleep(0.04)
@@ -395,11 +412,43 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"error": "bad json"})
         p = urllib.parse.urlparse(self.path).path
+        if p == "/api/chat/stop":
+            job = agent.JOBS.get(body.get("job"))
+            if job and job["source"] == "app" and not job["done"]:
+                job["stop"] = True
+                if job.get("response"):
+                    llm._abort(job.get("response"))
+            return self._send(200, {"ok": True})
+        if p == "/api/chat/version":
+            try:
+                with agent._chat_lock:
+                    db.chat_commit({"select_id": int(body["id"]), "index": body["index"]})
+                return self._send(200, {"ok": True})
+            except (ValueError, KeyError, TypeError):
+                return self._send(409, {"error": "Reply unavailable."})
         if p == "/api/chat":
+            mode = body.get("mode")
+            if mode:
+                try:
+                    if mode not in ("edit","retry") or type(body.get("target")) is not int:
+                        raise ValueError()
+                    user, answer = db.target_turn(body["target"])
+                    if user["text"] != body.get("original") or db.messages(limit=1)[0]["id"] != body.get("last_id"):
+                        raise ValueError()
+                except (ValueError, IndexError):
+                    return self._send(409, {"error": "Conversation changed. Please refresh."})
             text = str(body.get("text") or "").strip()
             if not text:
                 return self._send(400, {"error": "empty"})
+            cid = body.get("continue_id")
+            if cid is not None:
+                if type(cid) is not int or not cid or cid != db.kv_get("chat_cutoff"):
+                    return self._send(409, {"error": "This reply is no longer available."})
+                text = "Continue"
             job = agent.new_job(text, "app")
+            job["continue_id"] = cid
+            if mode:
+                job.update(mode=mode, target=body["target"], last_id=body["last_id"])
             threading.Thread(target=agent.handle, args=(text, "app", job), daemon=True).start()
             return self._send(200, {"job": job["id"]})
         if p == "/api/level":
@@ -414,6 +463,17 @@ class Handler(BaseHTTPRequestHandler):
             elif body.get("action") == "delete":
                 db.delete_note(nid)
             return self._send(200, {"ok": True})
+        if p == "/api/prompts":                       # edits stay in data/prompts.json on this PC
+            ch = body.get("changes")
+            try:
+                if not isinstance(ch, dict) or not ch:
+                    raise ValueError("Nothing to save.")
+                prompts.save(ch, tools.SCHEMAS)
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except OSError:
+                return self._send(500, {"error": "Couldn't write the file. Try again."})
+            return self._send(200, prompts.catalog(tools.SCHEMAS, tools.LABELS))
         if p == "/api/about":
             db.kv_set("about", str(body.get("text") or "")[:6000].strip())
             for k in ("my_names", "my_emails", "my_tz"):   # who the user is + their zone: only what they type here
@@ -646,8 +706,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "canvas": canvas.check()})
         if p == "/api/canvas/disconnect":
             return self._send(200, {"ok": True, "canvas": canvas.disconnect()})
-        if p == "/api/new":
-            db.new_session()
+        if p in ("/api/new", "/api/chats/open"):      # not while a reply is being written: it would land in the other chat
+            if not agent._chat_lock.acquire(blocking=False):
+                return self._send(200, {"ok": False, "error": "Qwen4 is still answering. Try again when it's done."})
+            try:
+                if p == "/api/new":
+                    db.new_session()
+                else:
+                    db.open_session(int(body["id"]), int(body.get("mid") or 0) or None)
+                return self._send(200, {"ok": True})
+            except (ValueError, KeyError, TypeError) as e:
+                return self._send(200, {"ok": False, "error": str(e)})
+            finally:
+                agent._chat_lock.release()
+        if p == "/api/chats/rename":
+            try:
+                db.rename_session(int(body["id"]), str(body.get("title") or ""))
+            except (ValueError, KeyError, TypeError):
+                return self._send(400, {"error": "bad chat"})
             return self._send(200, {"ok": True})
         if p == "/api/quit":
             self._send(200, {"ok": True})

@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
-from . import agent, canvas, config, db, google, llm, telegram
+from . import agent, canvas, config, db, google, llm, prompts, telegram
 
 QUIET_START, QUIET_END = 23, 8
 CHECKINS = {"morning": 9, "evening": 21}
@@ -171,11 +171,9 @@ def write_checkin(kind, facts):
             if kind == "morning" else
             "their 9 PM wrap-up: a quick look at tomorrow (first event and when to start), loose ends, important unread "
             "email, to-dos, tomorrow's weather")
-    prompt = (f"You are the user's personal secretary. Write {what}, for Telegram.\n"
-              "Plain text, no markdown or headings. Warm, brief and practical: at most about 120 words, short lines, "
-              "\"- \" bullets. Use ONLY the facts below; never invent events, emails or times. Skip empty sections. "
-              "Start with a one-line greeting that fits the time of day.\n\n"
-              f"About the user:\n{agent.profile_text()[:1500]}\n\nFacts:\n{json.dumps(facts, ensure_ascii=False, indent=1)}")
+    prompt = (prompts.fill("checkin", briefing=what,
+        about_user=agent.profile_text()[:1500],
+        facts=json.dumps(facts, ensure_ascii=False, indent=1)))
     r = llm.chat([{"role": "user", "content": prompt}], level="off", max_tokens=600, temperature=0.5, purpose="checkin")
     return r["content"]
 

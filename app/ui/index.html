@@ -422,6 +422,18 @@ body.brainfull #main { display:none; } body.brainfull #pages { display:block; }
 .m.ai { border-left:0; padding-left:0; }
 #status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--dim); margin:0; } #status.ready::before { content:""; background:var(--todo); }
 #drawer { background:var(--bg); border-left:1px solid var(--line2); }
+#hist { display:none; position:absolute; top:58px; left:0; bottom:0; width:360px; max-width:100%; z-index:5; background:var(--bg); border-right:1px solid var(--line2); flex-direction:column; }
+#hist.open { display:flex; } #hist .hh { display:flex; gap:8px; padding:14px 16px 10px; } #hq { flex:1; min-width:0; } #hlist { flex:1; overflow-y:auto; padding:0 8px 16px; }
+#hlist .hd { font-size:14px; color:var(--dim); padding:14px 8px 4px; } #hlist .hr { display:flex; align-items:flex-start; border-radius:8px; } #hlist .hr:hover, #hlist .hr:focus-within { background:color-mix(in srgb, var(--ink) 7%, transparent); }
+#hlist .ho { flex:1; min-width:0; text-align:left; border:0; background:none; padding:8px; color:var(--ink); font-size:15px; } #hlist .ho div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #hlist .cur .ho div:first-child { color:var(--chat); }
+#hlist .ho .hs { white-space:normal; font-size:13px; line-height:1.4; color:var(--mid); margin-top:2px; overflow-wrap:anywhere; } #hlist .hm { font-size:13px; color:var(--dim); margin-top:2px; } #hlist mark { background:none; color:var(--gold); font-weight:600; }
+#hlist .hn { border:0; background:none; color:var(--dim); padding:8px; font-size:13px; opacity:0; } #hlist .hr:hover .hn, #hlist .hn:focus { opacity:1; } #hlist input { flex:1; min-width:0; margin:4px; }
+@media (min-width:900px) { #p-chat.hist main, #p-chat.hist footer { padding-left:calc(360px + 12px); } }
+.think { margin:2px 0 10px; } .think button { border:0; background:none; padding:2px 0; color:var(--dim); font-size:14px; } .think button:hover { color:var(--ink); } .think button::after { content:"›"; display:inline-block; margin-left:7px; transition:transform .15s; } .think.full button::after { transform:rotate(90deg); }
+.think div { display:none; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--mid); font-size:14px; line-height:1.5; margin-top:4px; padding-left:12px; border-left:2px solid var(--line2); }
+.think.live div { display:block; max-height:4.5em; overflow:hidden; cursor:pointer; -webkit-mask-image:linear-gradient(transparent, #000 1.6em); mask-image:linear-gradient(transparent, #000 1.6em); }
+.think.full div { display:block; max-height:none; cursor:auto; -webkit-mask-image:none; mask-image:none; }
+.m.found { outline:1px solid var(--gold); outline-offset:10px; border-radius:6px; }
 #drawer h2 { font-size:15px; color:var(--mid); }
 .rj { font-size:14px; } .rj .pt { height:3px; border:0; border-radius:2px; padding:0; background:var(--line); } .rj .pf { background:var(--res); transition:width 1.4s linear; } .rj .pt::after { display:none; }
 .empty { font-size:15px; font-weight:300; color:var(--dim); }
@@ -482,6 +494,27 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
 #cpanel .err { color:var(--bad); }
 @media (prefers-reduced-motion:reduce) { .rj .pf, .mbar div { transition:none; } }
 .tile.sel { outline:0; } .ph { font-weight:400; font-size:15px; }
+/* Only chat replies use these controls. */
+.m.ai .chat-box { margin:10px 0; background:var(--lift); border:1px solid var(--line2); border-radius:12px; overflow:hidden; white-space:normal; min-width:0; }
+.m.ai .chat-box-bar { display:flex; align-items:center; justify-content:space-between; padding:7px 12px; color:var(--mid); font:13px var(--sans); border-bottom:1px solid var(--line); }
+.m.ai .chat-copy { color:var(--gold); padding:5px 10px; font:13px var(--sans); border-radius:7px; }
+.m.ai .chat-copy:hover { border-color:var(--goldline); background:var(--goldbg); }
+.m.ai .body > .chat-copy { display:block; margin:10px 0 0; }
+.m.ai .chat-box pre { overflow:auto; white-space:pre; margin:0; padding:14px; font:14px/1.55 "Cascadia Mono",Consolas,monospace; max-height:55vh; tab-size:4; }
+.m.ai .chat-box :is(input,textarea) { display:block; width:100%; border:1px solid transparent; border-radius:0 0 11px 11px; padding:12px 14px; }
+.m.ai .chat-box :is(input,textarea):focus { border-color:var(--goldline); }
+.m.ai .chat-box textarea { resize:vertical; field-sizing:content; min-height:110px; max-height:55vh; }
+
+.turn-actions { display:flex; align-items:center; gap:4px; font:12px var(--mono); color:var(--mid); margin-top:5px; }
+.turn-actions button { padding:1px 6px; border-color:transparent; font-size:19px; line-height:1.25; }
+.turn-actions button:hover { background:var(--lift); color:var(--gold); }
+@media (hover:hover) {
+ .m:not(:hover):not(:focus-within) .turn-actions:not(.versions) { opacity:0; }
+}
+.m.editing > :is(.body,.turn-actions) { display:none; }
+.turn-editor textarea { display:block; width:100%; min-height:120px; resize:vertical; margin:8px 0; }
+.turn-editor button { margin-right:8px; }
+#send.stopping { border-radius:50%; padding:0; width:40px; height:40px; flex:none; font-size:18px; }
 </style></head><body>
 
 <div id="main">
@@ -532,7 +565,7 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
  <!-- CHAT -->
  <section class="page" id="p-chat">
   <header>
-   <span class="logo">Chat</span><span id="status">Offline</span>
+   <span class="logo">Chat</span><button id="pastchats" title="See, search and reopen earlier chats">Past chats</button><span id="status">Offline</span>
    <button class="brainbtn" title="Show or hide the black hole">Black hole</button>
    <select id="think" title="How long Qwen4 thinks before answering"></select>
    <button id="research" title="Research briefs for your papers (Ctrl+Alt+R on highlighted text)">Research</button>
@@ -543,6 +576,7 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
   <main id="scroll"><div id="chat"></div><div id="chatap"></div></main>
   <footer><form id="f"><textarea id="q" rows="1" placeholder="Ask anything"></textarea><button id="send">Send</button></form></footer>
   <aside id="drawer"></aside>
+  <aside id="hist" aria-label="Past chats"><div class="hh"><input id="hq" type="search" placeholder="Search all past chats" aria-label="Search all past chats" autocomplete="off"><button id="hclose">Close</button></div><div id="hlist"></div></aside>
  </section>
 
  <!-- APPROVE: calendar adds, drafts and other changes wait here for your click -->
@@ -649,6 +683,7 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
   <div class="srow"><div class="g"><div class="t">Screen Solve (Ctrl+Alt+A)</div><div class="s">How it reads your screen</div></div>
    <select id="imgmode"><option value="ocr">Text only (OCR) · fast</option><option value="image">Image model · sees pictures</option></select></div>
   <div class="srow" style="--c:var(--ppl)"><div class="g"><div class="t">About me</div><div class="s">Permanent facts about you the Secretary always knows</div></div><button id="aboutbtn">Edit</button></div>
+  <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">Instructions</div><div class="s">What Qwen4 is told before it answers, for chats, tools and each job</div></div><button id="instrbtn">Edit</button></div>
   <div class="sec">Autopilot</div>
   <iframe id="apframe" data-src="/autopilot" title="Autopilot settings"></iframe>
   <div class="sec">Shortcut keys</div>
@@ -782,8 +817,13 @@ const openPage = p => ["/autopilot", "/habits", "/images", "/inbox"].includes(p)
   : fetch("/api/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({page: p})});
 
 const chat = $("chat"), scroller = $("scroll"), q = $("q");
-const shown = new Set();      // saved messages already on screen
-const pending = new Set();    // role + text of messages put on screen before they were saved
+const resumeReply = document.createElement("button");
+resumeReply.type = "button";
+resumeReply.className = "go";
+resumeReply.textContent = "Continue";
+resumeReply.title = "The reply reached its token limit. Continue from the last sentence.";
+resumeReply.style.marginTop = "10px";
+resumeReply.onclick = () => sendChat("Continue", Number(resumeReply.dataset.id));
 let live = null, sideSig = "";
 
 function linkify(el, text) {  // plain text + links + **bold**, built from DOM nodes only
@@ -800,33 +840,190 @@ const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.c
 const toBottom = () => { scroller.scrollTop = scroller.scrollHeight; };
 const plain = s => s.replace(/^\S+\s/, "").toLowerCase();   // "🧠 Thinking" -> "thinking"
 
-function msgEl(role, text, meta, source) {
+// Render generated content as text only. Keep the clipboard independent of UI labels.
+function chatCopyButton(label, read) {
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "chat-copy";
+  button.textContent = label; button.setAttribute("aria-live", "polite");
+  let timer;
+  button.onclick = async () => {
+    const value = read();
+    let ok = false;
+    try { await navigator.clipboard.writeText(value); ok = true; }
+    catch {
+      const previous = document.activeElement, tmp = document.createElement("textarea");
+      tmp.style.cssText = "position:fixed;left:-10000px;top:0";
+      tmp.value = value; document.body.append(tmp);
+      try { tmp.select(); ok = document.execCommand("copy"); } catch {}
+      finally { tmp.remove(); previous?.focus({preventScroll:true}); }
+    }
+    button.textContent = ok ? "Copied" : "Copy failed";
+    clearTimeout(timer);
+    timer = setTimeout(() => button.textContent = label, 1800);
+  };
+  return button;
+}
+
+function chatBox(parent, kind, value) {
+  const box = document.createElement("section"), bar = document.createElement("div");
+  box.className = "chat-box"; bar.className = "chat-box-bar";
+  const code = kind === "Code", subject = kind === "Subject";
+  const field = document.createElement(code ? "pre" : subject ? "input" : "textarea");
+  field.setAttribute("aria-label", kind);
+  if (code) { field.textContent = value; field.tabIndex = 0; }
+  else {
+    field.value = value;
+    field.title = "Edit before copying. Changes stay in this view only.";
+    if (!subject) field.rows = Math.min(18, Math.max(3, value.split("\n").length + 1));
+  }
+  const read = () => code ? value : field.value;
+  bar.append(kind, chatCopyButton("Copy " + kind.toLowerCase(), read));
+  box.append(bar, field); parent.append(box);
+  return read;
+}
+
+function renderChatReply(body, raw, request = "") {
+  body.replaceChildren();
+  const parts = [], text = raw.replace(/\r\n?/g, "\n");
+  const wantsDraft = /\b(write|draft|rewrite|compose|craft|rephrase|polish|create|give me|make)\b[^.!?\n]{0,90}\b(email|e-mail|text|message|letter|essay|prompt|post|caption|paragraph|reply|bio|speech|cover letter)\b/i.test(request);
+  function prose(s) {
+    if (!s) return;
+    linkify(body, s); parts.push(() => s);
+  }
+  function block(tag, s) {
+    if (/^(text|plaintext|plain|)$/.test(tag) && (wantsDraft || /^\s*(?:\*\*)?subject(?:\*\*)?:/i.test(s))) tag = "writing";
+    const draft = /^(email|writing|draft|letter|message|sms)$/i.test(tag);
+    const subject = draft && s.match(/^\s*(?:\*\*)?subject(?:\*\*)?:[ \t]*(?:\*\*)?([^\n]+)\n+([\s\S]*)/i);
+    if (subject) {
+      const title = chatBox(body, "Subject", subject[1].trim().replace(/\*\*$/, ""));
+      const content = chatBox(body, "Body", subject[2].replace(/^(?:\*\*)?body:(?:\*\*)?[ \t]*\n?/i, ""));
+      parts.push(() => "Subject: " + title() + "\n\n" + content());
+    } else parts.push(chatBox(body, draft ? (tag === "email" ? "Body" : "Draft") : "Code", s));
+  }
+  const opener = /^ {0,3}(\x60{3,}|~{3,})([^\n]*)\n/gm;
+  let pos = 0, match;
+  while ((match = opener.exec(text))) {
+    prose(text.slice(pos, match.index));
+    const fence = match[1], tag = match[2].trim().split(/\s/)[0].toLowerCase();
+    const closer = new RegExp("^ {0,3}" + fence[0] + "{" + fence.length + ",}[ \\t]*$", "gm");
+    closer.lastIndex = opener.lastIndex;
+    const end = closer.exec(text);
+    const content = text.slice(opener.lastIndex, end ? end.index : text.length);
+    block(tag, end ? content.replace(/\n$/, "") : content);
+    pos = opener.lastIndex = end ? closer.lastIndex : text.length;
+  }
+  if (!pos && /^\s*(?:\*\*)?subject(?:\*\*)?:/i.test(text)) block("email", text);
+  else if (!pos && /^(?:#!\/|<\!doctype html|<html\b|def \w+\(|(?:async )?function \w+\(|from \S+ import |import \w+[;\n]|(?:const|let|var) \w+\s*=)/i.test(text)) block("code", text);
+  else if (!pos && wantsDraft && /^(?:\*\*)?subject(?:\*\*)?:/im.test(text)) {
+    const at = text.search(/^(?:\*\*)?subject(?:\*\*)?:/im);
+    prose(text.slice(0, at)); block("email", text.slice(at));
+  }
+  else if (!pos && wantsDraft) block("writing", text);
+  else prose(text.slice(pos));
+  body.append(chatCopyButton("Copy reply", () => parts.map(read => read()).join("")));
+}
+
+
+function msgEl(role, text, meta, source, request = "") {
   const d = document.createElement("div"); d.className = "m " + (role === "user" ? "user" : "ai");
   const w = document.createElement("div"); w.className = "who";
   w.textContent = (role === "user" ? "You" : "Secretary") + (source === "telegram" ? " · Telegram" : source === "checkin" ? " · Check-in" : "");
-  const b = document.createElement("div"); b.className = "body"; linkify(b, text || "");
+  const b = document.createElement("div"); b.className = "body";
+  if (role === "user") linkify(b, text || "");
+  else if (text) renderChatReply(b, text, request);
   d.append(w, b);
   if (meta !== null) { const x = document.createElement("div"); x.className = "meta"; x.textContent = meta || ""; d.append(x); }
   return d;
 }
 
+let busyChat = false, activeJob = null, lastMessageId = null;
+const chatStats = new Map();
+// What Qwen4 was thinking: the last lines while it thinks, one line once it answers; a click shows all of it, another
+// makes it small again. Kept until the app is closed, not saved to disk.
+const chatThoughts = new Map();
+function thinkBox(text, label, full, changed) {
+  const d = document.createElement("div"), b = document.createElement("button"), t = document.createElement("div");
+  const set = on => { d.classList.toggle("full", on); b.setAttribute("aria-expanded", on); b.title = on ? "Make it smaller" : "Show everything it thought"; if (!on) t.scrollTop = t.scrollHeight; };
+  d.className = "think"; b.type = "button"; b.textContent = label; t.textContent = text; d.append(b, t); set(full);
+  b.onclick = () => { set(!d.classList.contains("full")); changed?.(d.classList.contains("full")); };
+  t.onclick = () => { if (!d.classList.contains("full")) b.click(); };
+  return d;
+}
+function turnButton(label, symbol, click) {
+  const b = document.createElement("button");
+  b.type = "button"; b.title = label; b.setAttribute("aria-label", label);
+  b.textContent = symbol;
+  b.onclick = () => { if (!busyChat) click(); };
+  return b;
+}
+function editTurn(el, m) {
+  if (el.querySelector(".turn-editor")) return;
+  const field = document.createElement("textarea"), wrap = document.createElement("div");
+  wrap.className = "turn-editor"; field.value = m.text;
+  field.setAttribute("aria-label","Edit message");
+  const close = () => { wrap.remove(); el.classList.remove("editing"); };
+  field.onkeydown = e => { if (e.key === "Escape") close(); };
+  wrap.append(field, turnButton("Cancel","Cancel",close), turnButton("Save and resend","Save and resend",()=>{
+    if (!field.value.trim()) return;
+    if (!confirm("Replace this message and delete all later messages in this conversation, including saved versions? This cannot undo actions already taken.")) return;
+    sendChat(field.value.trim(), null, {mode:"edit",target:m.id,original:m.text,last_id:lastMessageId});
+  }));
+  el.classList.add("editing"); el.append(wrap); field.focus();
+}
+async function selectReply(id,index) {
+  busyChat = true;
+  try {
+    chatStats.delete(id); chatThoughts.delete(id);
+    const r = await post("/api/chat/version",{id,index});
+    if (!r.ok) throw Error(r.error);
+  } catch(e) { alert(e.message); }
+  finally { busyChat = false; refresh(); }
+}
 function renderChat(st) {
-  const stick = nearBottom();
-  for (const m of st.conversation) {
-    const key = m.ts + m.role + (m.text || "").length;
-    if (shown.has(key)) continue;
-    shown.add(key);
-    const pk = m.role + "\u0000" + m.text;
-    if (pending.has(pk)) { pending.delete(pk); continue; }
-    const tools = (m.tools || []).length ? " · " + m.tools.map(plain).join(" · ") : "";
-    const el = msgEl(m.role, m.text, m.role === "user" ? null : (m.ts || "").slice(11, 16) + tools, m.source);
-    if (live && live.isConnected) chat.insertBefore(el, live); else chat.append(el);
+  if (busyChat || live) return;
+  const stick = nearBottom(), rows = st.conversation;
+  lastMessageId = rows.at(-1)?.id;
+  const existing = new Map(Array.from(chat.children, el=>[el.dataset.mid,el]));
+  for (const [i,m] of rows.entries()) {
+    const user = m.role === "user", prev = rows[i-1], next = rows[i+1];
+    const pair = user ? next : prev;
+    const paired = m.source === "app" && pair?.source === "app" && pair.role === (user ? "assistant" : "user");
+    const key = JSON.stringify([m.text,m.ts,m.role,m.tools,m.selected,m.total,paired,pair?.id]);
+    let el = existing.get(String(m.id));
+    if (el && el.chatKey === key) continue;
+    const labels = (m.tools || []).map(plain);
+    const meta = chatStats.get(m.id) || [(m.ts || "").slice(11,16),...labels].join(" · ");
+    const fresh = msgEl(m.role,m.text,user ? null : meta,m.source,prev?.text || "");
+    fresh.dataset.mid = m.id; fresh.chatKey = key;
+    const th = !user && chatThoughts.get(m.id); if (th) fresh.querySelector(".body").before(thinkBox(th.text, th.label, th.full, on => { th.full = on; }));
+    const actions = document.createElement("div"); actions.className = "turn-actions";
+    if (paired && user) actions.append(turnButton("Edit message","✎",()=>editTurn(fresh,m)));
+    if (!user && m.total > 1) {
+      const older = turnButton("Previous answer","‹",()=>selectReply(m.id,m.selected-1));
+      const newer = turnButton("Next answer","›",()=>selectReply(m.id,m.selected+1));
+      older.disabled = !m.selected; newer.disabled = m.selected+1 === m.total;
+      actions.classList.add("versions");
+      actions.append(older,(m.selected+1)+" / "+m.total,newer);
+    }
+    if (paired && !user) actions.append(turnButton("Regenerate response","↻",()=>{
+      sendChat(prev.text,null,{mode:"retry",target:prev.id,original:prev.text,last_id:lastMessageId});
+    }));
+    if (actions.childNodes.length) fresh.append(actions);
+    if (el) el.replaceWith(fresh); else chat.append(fresh);
   }
+  const ids = new Set(rows.map(m=>String(m.id)));
+  for (const el of chat.querySelectorAll("[data-mid]")) if (!ids.has(el.dataset.mid)) el.remove();
+  const last = chat.lastElementChild;
+  if (st.continue_id && last?.matches(".m.ai")) {
+    resumeReply.dataset.id = st.continue_id;
+    if (resumeReply.parentNode !== last) last.append(resumeReply);
+  } else resumeReply.remove();
   const empty = chat.querySelector(".empty");
   if (!chat.querySelector(".m") && !empty) chat.innerHTML = '<div class="empty">READY</div>';
   if (chat.querySelector(".m") && empty) empty.remove();
   if (stick) toBottom();
 }
+
 function renderSide(st) {
   const sig = JSON.stringify([st.todos, st.memories, st.notes]);
   if (sig === sideSig) return; sideSig = sig;
@@ -1435,43 +1632,106 @@ async function post(url, body) {
   return r.json();
 }
 
-function stream(jobId) {      // the reply appears token by token as Qwen4 writes it
+function stream(jobId, request, sent, change) {
+  activeJob = jobId;
+  const send = $("send");
+  send.textContent = "■"; send.title = "Stop generating"; send.setAttribute("aria-label", send.title);
+  send.classList.add("stopping"); send.disabled = false; send.type = "button";
+  send.onclick = async () => {
+    send.disabled = true;
+    try { await post("/api/chat/stop",{job:jobId}); }
+    catch { if (activeJob === jobId) send.disabled = false; }
+  };      // the reply appears token by token as Qwen4 writes it
   const el = msgEl("ai", "", "thinking"); chat.append(el); live = el; toBottom();
   const body = el.querySelector(".body"), meta = el.querySelector(".meta");
   body.classList.add("cursor");
   let text = "", status = "thinking", steps = [], cards = 0;
-  const finish = () => { live = null; $("send").disabled = false; q.focus(); };
-  const es = new EventSource("/api/stream?job=" + jobId);
-  es.onmessage = ev => {
+  let thoughts = "", box = null, t0 = 0, t1 = 0, full = false;
+  const thoughtFor = () => "Thought for " + Math.max(1, Math.round((t1 - t0) / 1000)) + "s";
+  const think = piece => {
+    if (!box) { box = thinkBox("", "Thinking", full, on => { full = on; }); body.before(box); t0 = performance.now(); }
+    const t = box.lastChild;
+    box.classList.add("live"); box.firstChild.textContent = "Thinking";
+    thoughts += piece; t.append(piece); t1 = performance.now(); t.scrollTop = t.scrollHeight;
+  };
+  const finish = () => {
+    live = null; busyChat = false; activeJob = null;
+    send.classList.remove("stopping"); send.type = "submit"; send.onclick = null;
+    send.textContent = "Send"; send.disabled = false; send.title = ""; send.removeAttribute("aria-label");
+    sent?.remove(); el.remove(); q.focus({preventScroll:true});
+  };
+  let es, drops = 0;
+  const onmessage = ev => {
+    drops = 0;
     const d = JSON.parse(ev.data), stick = nearBottom();
     if (d.reset) { text = ""; body.textContent = ""; }
-    if (d.t) { text += d.t; body.append(d.t); }
+    if (d.th) think(d.th);
+    if (d.t) { text += d.t; body.append(d.t); if (box) { box.firstChild.textContent = thoughtFor(); box.classList.remove("live"); } }
     if (d.cards > cards) { cards = d.cards; refresh(); }       // a card to Approve was just made: show it now
     if (d.now) { status = plain(d.now); steps = (d.steps || []).map(plain); }
     if (d.elapsed !== undefined && !d.done)
       meta.textContent = [status, ...steps].join(" · ") + " · " + d.elapsed.toFixed(0) + "s · " + (d.tokens || 0) + " tok";
     if (d.done) {
       es.close();
-      body.classList.remove("cursor"); body.textContent = ""; linkify(body, d.reply || text);
+      body.classList.remove("cursor"); renderChatReply(body, d.reply || text, request);
       meta.textContent = d.elapsed.toFixed(1) + "s · " + (d.tokens || 0) + " tok" + (d.tps ? " · " + d.tps + " tok/s" : "")
                          + (steps.length ? " · " + steps.join(" · ") : "");
-      if (d.reply) pending.add("assistant\u0000" + d.reply);
-      finish(); refresh();
+      if (d.saved) {
+        chatStats.set(d.saved,meta.textContent);
+        if (thoughts) chatThoughts.set(d.saved, {text: thoughts, label: thoughtFor(), full}); else chatThoughts.delete(d.saved);
+        if (change?.mode === "edit") {
+          for (const node of chat.querySelectorAll("[data-mid]")) {
+            if (Number(node.dataset.mid) >= change.target) node.remove();
+          }
+        }
+      }
+      finish();
+      if (!d.saved && d.reply) chat.append(msgEl("ai",d.reply,null));
+      if (!d.saved && (d.failed || !d.reply) && !change && !q.value) q.value = request;   // never lose the question
+      refresh().then(()=>{
+        if (change && d.saved) chat.querySelector('[data-mid="'+d.saved+'"]')?.scrollIntoView({block:"nearest"});
+        else if (stick) toBottom();
+      });
     }
     if (stick) toBottom();
   };
-  es.onerror = () => { es.close(); if (live === el) { el.remove(); finish(); refresh(); } };
+  const connect = () => {
+    es = new EventSource("/api/stream?job=" + jobId);
+    es.onmessage = onmessage;
+    es.onerror = () => {       // the line to the app broke: the answer is still being written, so connect again
+      es.close();
+      if (live !== el) return;
+      if (++drops > 5) { finish(); refresh(); return; }
+      setTimeout(() => { if (live === el) { text = ""; body.textContent = ""; thoughts = ""; box?.remove(); box = null; connect(); } }, 1000);
+    };
+  };
+  connect();
 }
 
 $("f").onsubmit = async e => {
   e.preventDefault();
-  const text = q.value.trim(); if (!text || live) return;
-  q.value = ""; q.style.height = ""; $("send").disabled = true;
-  const empty = chat.querySelector(".empty"); if (empty) empty.remove();
-  chat.append(msgEl("user", text, null)); pending.add("user\u0000" + text); toBottom();
-  try { const r = await post("/api/chat", { text }); stream(r.job); }
-  catch (err) { $("send").disabled = false; }
+  sendChat(q.value.trim());
 };
+async function sendChat(text, continue_id, change) {
+  if (!text || live || busyChat) return;
+  busyChat = true;
+  if (!continue_id && !change) { q.value = ""; q.style.height = ""; }
+  resumeReply.remove();
+  $("send").disabled = true;
+  chat.querySelector(".empty")?.remove();
+  const sent = change?.mode === "retry" ? null : msgEl("user",text,null);
+  if (sent) chat.append(sent);
+  toBottom();
+  try {
+    const r = await post("/api/chat",{text,continue_id,...change});
+    if (!r.job) throw new Error(r.error || "Unable to send");
+    stream(r.job,text,sent,change);
+  } catch (err) {
+    sent?.remove(); busyChat = false; $("send").disabled = false;
+    if (!continue_id && !change && !q.value) q.value = text;
+    alert(err.message); refresh();
+  }
+}
 q.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("f").requestSubmit(); } });
 q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.min(q.scrollHeight, 200) + "px"; });
 $("think").onchange = e => post("/api/level", { level: e.target.value });
@@ -1494,10 +1754,59 @@ $("ccheck").onclick = () => canvasDo($("ccheck"), "/api/canvas/check");
 $("cdisc").onclick = () => { if (confirm("Disconnect Canvas? The saved token is deleted from this PC. You can add it again any time."))
   canvasDo($("cdisc"), "/api/canvas/disconnect"); };
 $("research").onclick = () => openPage("/research");
-$("lists").onclick = () => $("drawer").classList.toggle("open");
+$("lists").onclick = () => { $("drawer").classList.toggle("open"); histOpen(false); };
 $("aboutbtn").onclick = () => openPage("/about");
-$("newchat").onclick = async () => { if (!confirm("Start a new conversation? Memory, to-dos and past chats are kept.")) return;
-  await post("/api/new"); chat.textContent = ""; refresh(); };
+$("instrbtn").onclick = () => openPage("/instructions");
+$("newchat").onclick = async () => {        // no "are you sure": the old chat is one click away in Past chats
+  if (live || busyChat) return alert("Qwen4 is still answering. Try again when it's done.");
+  const r = await post("/api/new"); if (!r.ok) return alert(r.error);
+  chat.textContent = ""; await refresh(); if ($("hist").classList.contains("open")) histLoad(); q.focus(); };
+// ---------------- Past chats: every chat, newest first; type to search all of them; click to reopen and carry on
+let histN = 0, histT = null;
+const histOpen = on => { $("hist").classList.toggle("open", on); $("p-chat").classList.toggle("hist", on); if (on) { $("drawer").classList.remove("open"); histLoad(); $("hq").focus(); } };
+const histDay = ts => {
+  const d = new Date(ts.replace(" ", "T")), days = Math.round((new Date().setHours(0,0,0,0) - new Date(d).setHours(0,0,0,0)) / 864e5);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Last 7 days" : days < 30 ? "Last 30 days" : d.toLocaleDateString([], {month:"long", year:"numeric"});
+};
+async function histLoad() {
+  const mine = ++histN, words = $("hq").value.trim(), L = $("hlist");
+  let r; try { r = await (await fetch("/api/chats?q=" + encodeURIComponent(words))).json(); } catch { r = null; }
+  if (mine !== histN) return;                // a newer search is already on its way
+  L.textContent = ""; const line = t => { const x = document.createElement("div"); x.className = "hd"; x.textContent = t; L.append(x); };
+  if (!r) return line("Couldn't load your chats. Try again in a moment.");
+  if (!r.chats.length) return line(words ? "No chat has those words." : "No past chats yet.");
+  let day = "";
+  for (const c of r.chats) {
+    if (histDay(c.ts) !== day) line(day = histDay(c.ts));
+    const row = document.createElement("div"), b = document.createElement("button"), t = document.createElement("div"), m = document.createElement("div");
+    row.className = "hr" + (c.current ? " cur" : ""); b.className = "ho"; t.textContent = c.title; m.className = "hm"; b.append(t);
+    if (c.snip) { const s = document.createElement("div"); s.className = "hs";
+      c.snip.split(/(\x02[^\x03]*\x03)/).forEach(x => { if (x[0] === "\x02") { const k = document.createElement("mark"); k.textContent = x.slice(1, -1); s.append(k); } else s.append(x); });
+      b.append(s); }
+    const when = new Date(c.ts.replace(" ", "T"));
+    m.textContent = [c.current ? "Open now" : "", when.toLocaleDateString([], {month:"short", day:"numeric"}) + ", " + when.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}),
+                     c.hits ? c.hits + (c.hits === 1 ? " match" : " matches") : c.n + (c.n === 1 ? " message" : " messages")].filter(Boolean).join(" · ");
+    b.append(m); b.onclick = () => histGo(c);
+    const n = document.createElement("button"); n.className = "hn"; n.textContent = "Rename"; n.onclick = () => {
+      const i = document.createElement("input"); i.value = c.title; i.setAttribute("aria-label", "New name"); row.replaceChildren(i); i.focus(); i.select();
+      let done = false; const end = async save => { if (done) return; done = true; if (save && i.value.trim() !== c.title) await post("/api/chats/rename", {id:c.id, title:i.value}); histLoad(); };
+      i.onkeydown = e => { if (e.key === "Enter") end(true); if (e.key === "Escape") { e.stopPropagation(); end(false); } }; i.onblur = () => end(true); };
+    row.append(b, n); L.append(row);
+  }
+  if (r.total > r.chats.length) line((r.total - r.chats.length) + " older chats not shown. Search to find them.");
+}
+async function histGo(c) {
+  if (live || busyChat) return alert("Qwen4 is still answering. Try again when it's done.");
+  const r = await post("/api/chats/open", {id:c.id, mid:c.mid}); if (!r.ok) return alert(r.error);
+  chat.textContent = ""; await refresh(); histLoad();
+  const el = c.mid && chat.querySelector('[data-mid="' + c.mid + '"]');
+  if (el) { el.scrollIntoView({block:"center"}); el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2500); } else toBottom();
+  if (innerWidth < 900) histOpen(false);
+}
+$("pastchats").onclick = () => histOpen(!$("hist").classList.contains("open"));
+$("hclose").onclick = () => histOpen(false);
+$("hq").oninput = () => { clearTimeout(histT); histT = setTimeout(histLoad, 150); };
+$("hist").onkeydown = e => { if (e.key === "Escape") histOpen(false); };
 $("delchat").onclick = async () => {
   if (!confirm("Delete all chat history with Qwen4 (app and Telegram)?\n\nIt's saved to a text file in your Recycle Bin, " +
                "so you can restore it. Notes, to-dos and memories are kept.")) return;

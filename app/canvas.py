@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from . import config, db, vault
+from . import config, db, prompts, vault
 
 
 class CanvasError(Exception):
@@ -220,7 +220,7 @@ def grades(recent=True):
                                   "graded": fmt(s.get("graded_at")), "key": f"grade-{s.get('id')}-{s.get('graded_at')}"}
                                  for s in subs[:5]]
             except CanvasError:
-                row["recent"] = []
+                row["recent"], row["recent_note"] = [], "Canvas couldn't load the recent scores just now"
         out.append(row)
     return out
 
@@ -266,10 +266,8 @@ def syllabus(course, refresh=False):
     if len(text) < 80:
         return {"course": course["name"], "summary": None,
                 "note": "No readable syllabus on Canvas (it may be a scanned PDF, a Word file, or on another site)."}
-    prompt = ("Summarise this college course syllabus for the student. Concise and concrete. Sections: What the class is "
-              "about; Topics/units; Grading (with percentages); Key dates (exams, projects, big deadlines); Policies "
-              "(late work, attendance); Instructor and office hours. If something isn't in the syllabus, say 'not listed'. "
-              f"Plain text, '- ' bullets.\n\nCOURSE: {course['name']}\n\nSYLLABUS:\n{text[:30000]}")
+    prompt = (prompts.fill("syllabus", course=course['name'],
+        syllabus=text[:30000]))
     r = llm.chat([{"role": "user", "content": prompt}], level="off", max_tokens=1200, temperature=0.2, purpose="quick")
     cache[key] = {"summary": r["content"], "date": config.now().strftime("%Y-%m-%d")}
     db.kv_set("syllabus_cache", cache)
@@ -297,6 +295,8 @@ def action(a):
                 res = [x for x in res if a["course"].lower() in x["course"].lower()]
             return {"announcements": res}
         if act == "grades":
+            if time.time() - _courses["t"] > 300:
+                _courses["t"] = 0                  # asked for grades: not an hour-old copy
             res = grades()
             if a.get("course"):
                 c = find_course(a["course"])
@@ -304,7 +304,9 @@ def action(a):
             for g in res:
                 for r in g.get("recent", []):
                     r.pop("key", None)
-            return {"grades": res}
+                if g.get("current_score") is None and not g.get("current_grade"):
+                    g["note"] = "no overall grade on Canvas (not graded yet, or the teacher hides it)"
+            return {"grades": res} if res else {"grades": [], "note": "Canvas shows no grades for that."}
         if act == "syllabus":
             c = find_course(a.get("course", ""))
             if not c:

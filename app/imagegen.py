@@ -348,6 +348,20 @@ def delete(name, hidden=False):
     recycle.to_bin(src)
 
 
+def live():
+    """What the image maker is doing, for the black hole: numbers only, never the prompt or the picture."""
+    jobs = [j for j in list(JOBS.values()) if j["status"] in ("queued", "generating")]
+    j = min(jobs, key=lambda j: (j["status"] == "queued", j["id"])) if jobs else None    # the one being drawn, else the next
+    job = None
+    if j:
+        pr = j.get("progress") or {}
+        stage, total = pr.get("stage"), pr.get("total")
+        frac = (.15 + .75 * (pr.get("completed") or 0) / total) if stage == "sampling" and total \
+            else .93 if stage in ("vae_decode", "encoding", "tiling") else .05
+        job = {"pct": round(100 * min(frac, .99)), "edit": j["edit"], "secs": int(time.time() - j["started"])}
+    return {"status": STATE["status"], "job": job}
+
+
 def job_view(j):
     pr = j.get("progress") or {}
     return {"id": j["id"], "prompt": j["prompt"], "status": j["status"], "file": j["file"], "error": j["error"],

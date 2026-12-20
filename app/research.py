@@ -15,7 +15,7 @@ import time
 import urllib.parse
 from datetime import datetime
 
-from . import config, db, library, llm, web
+from . import config, db, library, llm, monitor, prompts, web
 
 DIR = library.RESEARCH
 db.run("CREATE TABLE IF NOT EXISTS research (id INTEGER PRIMARY KEY, topic TEXT NOT NULL, selection TEXT DEFAULT '', "
@@ -170,10 +170,9 @@ def _norm(s):
 
 def _plan(topic, selection, followup, prev_brief):
     ask = followup or topic
-    p = ("You plan web searches for a student's research brief. Give 4 different search queries that will find solid "
-         "sources (studies, reports, reputable articles, data), each 3-9 words. Answer as JSON {\"queries\": [...]} only.\n"
-         f"Request: {ask}\n" + (f"Passage from their paper: {selection[:1500]}\n" if selection else "")
-         + (f"Brief so far (find what it's missing): {prev_brief[:1500]}\n" if prev_brief else ""))
+    p = (prompts.fill("research_plan", request=ask,
+        passage=f"Passage from their paper: {selection[:1500]}\n" if selection else "",
+        brief_so_far=f"Brief so far (find what it's missing): {prev_brief[:1500]}\n" if prev_brief else ""))
     q = [str(x) for x in (_llm(p, as_json=True, max_tokens=300).get("queries") or []) if str(x).strip()][:4]
     return q or [ask[:120]]
 
@@ -181,10 +180,10 @@ def _plan(topic, selection, followup, prev_brief):
 def _pick(topic, cands, n, have):
     listing = "\n".join(f"{i}. {c['title']} | {urllib.parse.urlparse(c['url']).hostname} | {c['snippet'][:200]}"
                         for i, c in enumerate(cands))
-    p = (f"Pick the {n} most credible and useful sources for this research request. Prefer research studies, "
-         "government/university/organization reports, and reputable journalism; avoid forums, shops, SEO content farms "
-         f"and duplicates. Answer as JSON {{\"picks\": [numbers]}} only.\nRequest: {topic}\n"
-         + (f"Already used (don't repeat): {', '.join(have)[:600]}\n" if have else "") + f"\nCandidates:\n{listing}")
+    p = (prompts.fill("research_pick", how_many=n,
+        request=topic,
+        already_used=f"Already used (don't repeat): {', '.join(have)[:600]}\n" if have else "",
+        candidates=listing))
     picks = []
     for i in _llm(p, as_json=True, max_tokens=200).get("picks") or []:
         try:
@@ -197,11 +196,10 @@ def _pick(topic, cands, n, have):
 
 
 def _extract(topic, doc):
-    p = ("You read a source for a student's research brief. Return JSON only: {\"summary\": \"2 sentences on what this "
-         "source is and argues\", \"findings\": [{\"point\": \"one finding in your words\", \"quote\": \"an exact sentence "
-         "copied character for character from the text that supports it\"}], \"relevant\": true|false}. 2-5 findings, "
-         "only ones relevant to the request. Quotes MUST be copied exactly from the text below.\n"
-         f"Request: {topic}\nSource: {doc['title']} ({doc['site']})\n\nTEXT:\n{doc['text']}")
+    p = (prompts.fill("research_read", request=topic,
+        source=doc['title'],
+        site=doc['site'],
+        source_text=doc['text']))
     r = _llm(p, as_json=True, max_tokens=1400)
     norm_text = _norm(doc["text"])
     findings = []
@@ -220,17 +218,12 @@ def _write(topic, selection, sources, followup=None, prev_brief=None):
     for s in sources:
         blocks.append(f"[{in_text(s)}] {s['title']} ({s['site']})\nSummary: {s['summary']}\n" + "\n".join(
             f"- {f['point']}" + (f' Quote: "{f["quote"]}"' if f["quote"] else " (paraphrase)") for f in s["findings"]))
-    p = ("Write a research brief for a student's paper, in Markdown, using ONLY the sources below. Cite in APA style in "
-         "the text using exactly the tags in brackets, e.g. (Smith, 2021). Sections:\n## Summary\n(one paragraph)\n"
-         "## Key findings\n(bullets, each ending with its citation; quote a few words where useful)\n"
-         "## Where sources disagree or are weak\n## Gaps and next steps\n## How this could support the paper\n"
-         "Be accurate and concise (350-600 words). Don't invent facts or sources. No title line.\n\n"
-         f"Request: {topic}\n" + (f"Passage from their paper: {selection[:1500]}\n" if selection else "")
-         + (f"This version answers the follow-up: {followup}\n" if followup else "")
-         + "\nSOURCES:\n" + "\n\n".join(blocks))
+    p = (prompts.fill("research_write", request=topic,
+        passage=f"Passage from their paper: {selection[:1500]}\n" if selection else "",
+        followup=f"This version answers the follow-up: {followup}\n" if followup else "",
+        sources="\n\n".join(blocks)))
     brief = _llm(p, max_tokens=2600, level="low")
-    title = _llm("Give a short title (max 10 words) for a research brief on this request. Title only, no quotes.\n"
-                 f"Request: {topic}", max_tokens=40).strip().strip('"#* ').splitlines()[0][:100]
+    title = _llm(prompts.fill("research_title", request=topic), max_tokens=40).strip().strip('"#* ').splitlines()[0][:100]
     return title or topic[:80], brief.strip()
 
 
@@ -278,7 +271,8 @@ def _gather(rid, topic, selection, followup, prev, have_urls, n):
         for attempt in range(8):                   # DuckDuckGo sometimes blocks bursts: wait it out (up to ~1.5 h)
             time.sleep(2 if i or attempt else 0)
             try:
-                found = web.search(q, 10)
+                with monitor.work("research", "Web"):      # so the black hole shows it
+                    found = web.search(q, 10)
             except web.Blocked:
                 _progress(rid, "Web search is blocked for now (DuckDuckGo's bot check). Waiting to try again", 8 + i * 4)
                 time.sleep(660)
@@ -301,7 +295,8 @@ def _gather(rid, topic, selection, followup, prev, have_urls, n):
         span = 52 / max(1, min(n, len(picks)))         # each source we keep gets an equal slice of 30-82%
         at = 30 + span * len(sources)
         _progress(rid, f"Reading source {len(sources) + 1} of {n}: {c['title'][:60]}", at, at + span)
-        doc = web.fetch_doc(c["url"])
+        with monitor.work("research", "Web"):
+            doc = web.fetch_doc(c["url"])
         if doc.get("error") or len(doc.get("text") or "") < 600:
             skipped.append({"title": c["title"], "url": c["url"], "why": doc.get("error") or "too little readable text"})
             continue

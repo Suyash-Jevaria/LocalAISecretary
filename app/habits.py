@@ -14,7 +14,7 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
-from . import config, db
+from . import config, db, prompts
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 RULE_TYPES = {
@@ -250,23 +250,11 @@ def learn():
         pc, fb = pc_stats(), feedback_stats()
         known = [{"habit": h["text"], "status": h["status"]} for h in all_habits()]
         STATE["status"] = "thinking (Qwen4)"
-        prompt = f"""You learn a person's scheduling habits so their assistant can suggest good times for plans.
-Below: statistics from the last 3 months of their calendar, when they're on their PC, and how they reacted to suggested
-times (hold = they took that time, ignore/cancel/down = they didn't like it, up = they liked it).
-Propose habits that are clearly supported (even a few consistent examples are enough; be quick to learn, but don't
-invent). Learn from the taps especially: if they ignore or thumb down mornings, that's a habit. Write each habit as one
-short plain sentence to the user ("You usually...", "You keep ... free") and give the evidence in a few words.
-Each habit needs a rule of one of these types:
-{json.dumps(RULE_TYPES, indent=1)}
-Days are Mon Tue Wed Thu Fri Sat Sun; times are HH:MM 24h. Up to 12 habits. Don't repeat these already known ones
-(a CHANGED version of a confirmed one is fine):
-{json.dumps(known, ensure_ascii=False)}
-
-CALENDAR: {json.dumps(cal, ensure_ascii=False)}
-PC: {json.dumps(pc, ensure_ascii=False)}
-TAPS (newest first): {json.dumps(fb, ensure_ascii=False)}
-
-JSON only: {{"habits": [{{"text": "...", "evidence": "...", "rule": {{"type": "...", ...}}}}]}}"""
+        prompt = prompts.fill("habits", rule_types=json.dumps(RULE_TYPES, indent=1),
+        known_habits=json.dumps(known, ensure_ascii=False),
+        calendar_stats=json.dumps(cal, ensure_ascii=False),
+        pc_stats=json.dumps(pc, ensure_ascii=False),
+        reactions=json.dumps(fb, ensure_ascii=False))
         try:
             r = llm.json_call(prompt, max_tokens=1600, purpose="autopilot")
         except Exception as e:
@@ -346,11 +334,8 @@ def from_text(text, hid=None):
     text = (text or "").strip()[:300]
     if not text:
         raise ValueError("Type the habit first.")
-    r = llm.json_call(f"""Turn this scheduling habit into a rule. Rule types:
-{json.dumps(RULE_TYPES, indent=1)}
-Days are Mon Tue Wed Thu Fri Sat Sun; times HH:MM 24h. If it doesn't fit a type, use "note".
-Habit: "{text}"
-JSON only: {{"text": "the habit as one short sentence to the user (You ...)", "rule": {{"type": "...", ...}}}}""",
+    r = llm.json_call(prompts.fill("habit_rule", rule_types=json.dumps(RULE_TYPES, indent=1),
+        habit=text),
                       max_tokens=300, purpose="quick")
     rule = _valid(r.get("rule")) or {"type": "note"}
     clean = str(r.get("text") or text).strip()[:200]
