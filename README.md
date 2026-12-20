@@ -4,8 +4,8 @@ A private AI secretary for Windows. The AI runs on your own PC, so your chats, e
 Its headline feature is **Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
 **It never changes your calendar or sends anything without your Approve click.**
 
-> ### ▌Get the current version (v4.0.2)
-> **New in 4.0.2:** Approve cards show up much sooner, and Telegram joins the black hole.
+> ### ▌Get the current version (v4.1)
+> **New in 4.1:** searchable past chats, better chat controls, fewer made-up answers, and you can read and edit Qwen4's instructions.
 >
 > **New in 4: a new look.** A calm, dark design with no left menu: a small black hole at the top, and a Home where your pages orbit it like planets. Same features, same safety: nothing changes on your calendar or in your email without your **Approve** click.
 > The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
