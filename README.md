@@ -9,7 +9,7 @@ Its headline feature is **Autopilot**: it reads what's on your screen as you wor
 It also keeps your calendar and inbox under control, remembers the people you meet, and reminds you before things happen.
 **It never changes your calendar or sends anything without your Approve click.**
 
-**Version 4.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-41) · [Install](#install) · [Safety](#safety)
+**Version 4.1.1** · [Autopilot](#autopilot) · [Everything it does](#everything-it-does) · [What's new](#whats-new-in-411) · [Install](#install) · [Safety](#safety)
 
 <img src="docs/img/home.jpg" alt="The Secretary's new Home: a black hole with your pages orbiting it" width="100%">
 
@@ -55,6 +55,10 @@ It does the same for events ("demo night Friday at 6"), deadlines ("essay due Mo
 | 📱 | [**Telegram & texts**](#telegram-and-texts) | Chat and approve from your phone; texts through Phone Link after you say yes |
 | 🖼️ | [**Image maker**](#image-maker) | Makes and edits pictures on your PC (optional) |
 | 🔒 | [**Safety**](#safety) | Calendar and Gmail changes are locked in the code until you press Approve |
+
+## ▌What's new in 4.1.1
+
+- **A startup animation.** While Qwen4 loads, Home shows a living star. When it's ready, the star goes supernova and collapses into the black hole. It plays once when the app opens, and starting a chat skips ahead.
 
 ## ▌What's new in 4.1
 

@@ -64,6 +64,85 @@ function take() {                // use the newest reading
   const j = L.images && L.images.job; if (j && L.state === "idle") { if (S.drawn !== true) S.pct = 0; S.state = "draw"; S.since = j.secs; } S.drawn = !!j; }
 function replay(r) { if (!r || !r.s.length || (S.live && S.live.state !== "idle")) return; S.replay = r; S.ri = 0; S.who = r.who; S.state = r.s[0][0]; S.tool = r.s[0][2]; S.since = 0; }
 
+// One clock for the window. A new canvas just picks up the next frame.
+const ease = (a, b, t) => { const x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const seconds = () => performance.now() / 1000;
+const newBoot = () => ({phase:"sky", seed:173, start:0, ready:Infinity, bright:-Infinity, fade:Infinity, duration:1,
+  orbit:0, time:0, page:.4, still:matchMedia("(prefers-reduced-motion: reduce)").matches});
+let boot;
+try { boot = newBoot(); } catch (e) { failed(e); }
+function failed(e) { boot = null; console.error("Startup animation", e); }
+// The top bar owns warm-up. The monitor can already say ready during cache restore.
+let watchOff = false;
+const topModel = () => typeof lastState === "undefined" ? undefined : lastState?.model || null;
+const barBusy = () => document.getElementById("tmbar")?.classList.contains("on");
+function warming(r) {
+  const m = topModel();
+  return r?.warming || r?.who === "Warm-up" && r.state !== "idle" || m?.warming || m?.status === "loading" || barBusy();
+}
+function reading(r) {
+  const m = topModel(), now = seconds(), hidden = document.hidden || r.minimized || r.covered || !size;
+  let model = r.model;
+  if (model !== "error" && model !== "paused" && warming(r)) model = "loading";
+  if (!boot && watchOff) {
+    if (model === "off") return;
+    watchOff = false;
+    if (model !== "loading") return;
+    boot = newBoot();
+  }
+  const b = boot;
+  if (!b || b.seek != null || b.duration !== 1) return;
+  if (model === "ready" && m !== undefined && m?.status !== "ready") return;
+  if (model === "ready" && (hidden || b.away || b.phase === "sky")) { boot = null; return; }
+  b.away = hidden;
+  if (b.phase === "sky") {
+    b.start = now; b.phase = model === "off" ? "off" : "star";
+    if (b.phase === "off") b.bright = Infinity;
+  }
+  if (model === "loading" && b.phase === "off") {
+    b.phase = "star"; b.bright = now; b.fade = Infinity;
+  }
+  if (b.fade !== Infinity || b.ready !== Infinity) return;
+  if (model === "ready") {
+    if (b.phase === "off") b.fade = now;
+    else { b.ready = Math.max(now, (b.visible ?? now) + 1.5); if (b.still) b.fade = b.ready; }
+  } else if (model === "paused" || model === "error" || model === "off" && b.phase !== "off") b.fade = now;
+}
+function advance(b) {
+  const now = seconds();
+  const busy = b.seek == null && warming(S.live);
+  if (busy && b.duration === 1 && S.live?.model !== "paused" && S.live?.model !== "error") {
+    if (b.phase === "off") { b.phase = "star"; b.bright = now; }
+    b.ready = b.fade = Infinity;
+  }
+  if (b.seek != null) { b.ready = now - b.seek; b.start = b.ready - 60; if (b.still && b.duration === 1) b.fade = b.ready; }
+  if (b.phase === "off" && b.fade === Infinity && now >= b.start + 4) b.fade = b.start + 4;
+  // background jobs never cut the sequence short, also after Qwen4 is ready; only your own work does
+  const automatic = ["Warm-up", "Autopilot", "Side job", "Memory", "Check-in", "Email", "People"].includes(S.who);
+  if (S.state !== "idle" && !automatic && now + .56 < b.fade + b.duration && b.duration === 1) {
+    const progress = clamp(now - b.fade, 0, 1);
+    b.duration = .56; b.fade = now - progress * b.duration;
+  }
+  const t = b.still ? 0 : Math.max(0, now - b.ready), fade = ease(0, b.duration, now - b.fade);
+  if (t >= 7 || fade === 1) {
+    watchOff = b.phase === "off" && b.duration === 1 && S.live?.model === "off";
+    boot = null; return;
+  }
+  if (!b.away && b.phase !== "sky") b.visible ??= now;
+  b.t = t; b.fadeMix = fade;
+  b.bend = fade + (1 - fade) * ease(2.45, 5.55, t);
+  b.ring = fade + (1 - fade) * ease(4.85, 5.95, t);
+  b.disk = ease(2.35, 5.05, t);
+  b.back = ease(2.55, 5.9, t);
+  b.flash = ease(1.27, 1.55, t) * (1 - ease(1.55, 2.87, t));
+  const u = clamp((t - 1.32) / 2.32, 0, 1);
+  b.front = 1 - (1 - u) ** 3 * (1 + 3 * u);
+  const age = b.still ? 0 : Math.max(0, now - b.start - t + (1 - Math.exp(-3 * t)) / 3);
+  b.age = age; b.amber = 1 - Math.exp(-age / 45);
+  b.radius = (4.85 + .68 * b.amber) * (1 + .012 * Math.sin(age * TAU / 6)) *
+    (1 - .18 * ease(0, 1.18, t) - .64 * ease(1.08, 1.42, t));
+  b.light = (.16 + .84 * ease(0, .85, now - b.bright)) * (1 - .55 * ease(0, 1.2, t)) * (1 - fade);
+}
 /* ================= renderer: light is added up in a plain number buffer, then turned into pixels. No graphics card. ================= */
 const LUT = new Uint8Array(4096); for (let i = 0; i < 4096; i++) LUT[i] = 255 * Math.pow(1 - Math.exp(-i / 4096 * 5), .85);
 class Light {
@@ -125,14 +204,178 @@ const ACOS = new Float32Array(4098); for (let k = 0; k <= 4097; k++) ACOS[k] = M
 function holeScene(L) {
   const {W} = L, HC = L.H, tail = L.tail || 0, H = HC - tail, side = L.side, big = W > 600 && !side, mini = W < 300, T = bendTable(), U0 = side ? Math.min((W / 2 - 22) / 16.8, H / 12.4) : mini ? 8.9 : .92 * Math.min((W / 2 - 90) / 16.8, H / 12.4, L.slot ? 99 : 54), fit = L.slot ? 1 : clamp(Math.min(U0 / 35, Math.pow(32 / U0, 1.3)), .15, 1), cx = W / 2, cy = H * (L.slot ? .53 : big ? .41 : mini ? .58 : .57), DC = 46, q = L.q;
   const cam = {yaw:L.was ? L.was[0] : .6, pitch:L.was ? L.was[1] : .2, roll:-.07, drag:0}, act = new Float32Array(TOOLS.length), out = [0, 0, 0, 0, 0, 0], tmp = [0, 0, 0], zoom = zoomer(L, "hole"); let sp, cp, cr, sr, U = U0;
+  // One address on the star for each sample of a gas strand.
+  let surface = null, bend = 1, compact = 0;
+  // Keep the planets inside the small window until the usual view takes over.
+  function planet(x, y, z) {
+    const p = see(x, y, z);
+    if (compact) {
+      const r = Math.sqrt(x * x + z * z) || 1;
+      p[0] += (cx + 87 * x / r - p[0]) * compact;
+      p[1] += (126 + 50 * z / r - p[1]) * compact;
+    }
+    return p;
+  }
+  // A tile of convection cells, wrapped around the sphere in longitude.
+  let cells = null, longitude = null;
+  function convection() {
+    const grid = new Float32Array(512 * 256);
+    const value = (x, y) => hash(x & 511, y & 255, 173);
+    function octave(x, y, size) {
+      const i = Math.floor(x / size) * size, j = Math.floor(y / size) * size;
+      const u = ease(0, size, x - i), v = ease(0, size, y - j);
+      return (value(i,j) * (1-u) + value(i+size,j) * u) * (1-v) +
+        (value(i,j+size) * (1-u) + value(i+size,j+size) * u) * v;
+    }
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) {
+      const field = octave(x, y, 32), a = x + field * 13, c = y + octave(x+71, y, 16) * 7;
+      const n = octave(a, c, 8) * .55 + octave(a, c, 4) * .3 + octave(a, c, 2) * .15;
+      const lane = 1 - Math.min(1, Math.abs(n - .51) * 14);
+      grid[y * 512 + x] = .18 + .82 * n * n + .50 * field + .54 * lane * lane + .32 * value(x,y);
+    }
+    longitude = new Float32Array(4097);
+    for (let i = 0; i <= 4096; i++) longitude[i] = Math.asin(i / 2048 - 1) * 512 / TAU;
+    return grid;
+  }
+  // Trace the front hemisphere. The limb is darker, cooler and foreshortened.
+  function photosphere(b, spin) {
+    const t = b.t, power = b.light * (1 - ease(1.35, 1.76, t));
+    if (!power) return;
+    const g = cells ||= convection(), R = b.radius * U * q, ox = cx * q, oy = cy * q;
+    const left = Math.max(0, Math.floor(ox-R)), right = Math.min(L.w-1, Math.ceil(ox+R));
+    const top = Math.max(0, Math.floor(oy-R)), bottom = Math.min(L.h-1, Math.ceil(oy+R));
+    const offset = 1024 + spin * 512 / TAU, tilt = b.still ? .2 : cam.pitch;
+    const cp0 = Math.cos(tilt), sp0 = Math.sin(tilt), drift = Math.sin(b.age * .38) * 1.8;
+    const light = L.b, inv = 1 / R, age = b.amber;
+    for (let j = top >> 4; j <= bottom >> 4; j++) L.tl.fill(1, j * L.tw + (left >> 4), j * L.tw + (right >> 4) + 1);
+    for (let j = top; j <= bottom; j++) {
+      const v = (oy - j) * inv, span = Math.sqrt(Math.max(0, 1-v*v)) * R;
+      const start = Math.max(left, Math.ceil(ox - span)), stop = Math.min(right, ox + span);
+      let k = (j * L.w + start) * 3;
+      for (let i = start; i <= stop; i++, k += 3) {
+        const x = (i - ox) * inv, z = Math.sqrt(Math.max(0, 1-v*v-x*x));
+        const y = v * cp0 + z * sp0, depth = z * cp0 - v * sp0;
+        const lon = longitude[clamp(2048 + 2048 * x / Math.sqrt(1.000001 - y*y), 0, 4096) | 0];
+        const u = offset + (depth < 0 ? 256 - lon : lon) + drift * y;
+        const row = (clamp(127.5 - y * 127.5, 0, 255) | 0) << 9;
+        const cell = g[row + (u & 511)] * (1 - (u - Math.floor(u))) + g[row + ((u + 1) & 511)] * (u - Math.floor(u));
+        const heat = .14 + z * z * .86, m = power * (.39 + 2.12 * z * z + .42 * z) * cell;
+        light[k] += m;
+        light[k+1] += m * (.55 + .37 * heat - .12 * age);
+        light[k+2] += m * (.17 + .61 * heat - .11 * age);
+      }
+    }
+  }
+  function addresses() {
+    const a = new Float32Array(Math.ceil(N / 3) * 10);
+    for (let i = 0; i < N; i += 3) {
+      const k = i / 3 * 10, s = S_[i], u = A_[i], p = hash(s, 173, 1) * TAU;
+      const h = hash(s, 3, 2), w = noise(u * 4, s, 7), knot = noise(u * 17, s, 4);
+      const arc = h < .082, lat = Math.asin(hash(s, 9, 3) * 2 - 1) + .15 * w + .085 * Math.sin(u * 5 + p);
+      const lon = p + u * (arc ? .3 : .85) + .04 * knot, r = Math.cos(lat);
+      a[k] = r * Math.cos(lon); a[k+1] = Math.sin(lat); a[k+2] = r * Math.sin(lon);
+      a[k+3] = arc ? .99 + (.08 + h) * Math.sin(u * 4) : .998 + .006 * knot;
+      a[k+4] = (.28 + Math.abs(B_[i])) * (.32 + hash(i, 6, 2));
+      const lane = hash(s, 8, 2);
+      a[k+5] = lane;
+      a[k+6] = (lane > .68 ? 15.8 : lane > .46 ? 10 + lane * 3 : 3 + lane * 12) + w * 1.45 + knot * .43;
+      a[k+7] = hash(i, 7, 2);
+      a[k+8] = p + u * 5;
+      a[k+9] = hash(s, 4, 7);
+    }
+    return a;
+  }
+  function birth(b) {
+    const a = surface ||= addresses(), t = b.t, f = b.front;
+    const spin = b.still ? 0 : cam.yaw - .6 - .064 * b.age;
+    const cs = Math.cos(spin), sn = Math.sin(spin), tilt = b.still ? .2 : cam.pitch;
+    const c = Math.cos(tilt), s = Math.sin(tilt), scale = U * q;
+    const density = clamp(scale * scale * 36 / N, .04, 4.5);
+    const launch = ease(1.27, 1.64, t), fire = b.flash * (1 - b.fadeMix);
+    const spiral = ease(2.24, 5.15, t), trail = launch * (1 - ease(2.3, 3.23, t));
+    photosphere(b, spin);
+    if (fire) L.orb(cx, cy, U * (1.32 + 2.38 * launch), HOT, fire * 3.4);
+    // The thin, broken corona hugs the limb as the star contracts.
+    const corona = b.light * (1 - launch) * clamp(scale / 32, .28, 1.5);
+    if (corona) {
+      const count = Math.ceil(scale * b.radius * TAU);
+      for (let i = 0; i < count; i++) {
+        const angle = TAU * i / count, x = Math.cos(angle), y = Math.sin(angle);
+        const thread = .5 + .5 * Math.sin(17 * angle + b.age * .42 + 3 * Math.sin(9 * angle));
+        const r = U * b.radius + .5;
+        L.dot(cx+x*r, cy+y*r, GOLD, corona * (.42 + thread));
+        const tip = r + U * (.014 + .14 * hash(i, 5, 2) * thread);
+        L.dot(cx+x*tip, cy+y*tip, HOT, corona * (.11 + .57 * thread));
+      }
+    }
+    let px = 0, py = 0;
+    for (let i = 0; i < N; i += 3) {
+      const k = i / 3 * 10, j = i * 2, lane = a[k+5];
+      const back = ease(2.55 + lane * 1.05, 5.04 + lane * .86, t);
+      if (b.back) path[j+5] = back;
+      if (back === 1) continue;
+      const x = a[k] * cs - a[k+2] * sn, z = a[k] * sn + a[k+2] * cs;
+      const y = z * s - a[k+1] * c, depth = a[k+1] * s + z * c;
+      const wave = Math.sin(a[k+8] + b.age * .63);
+      const r = a[k+3] + .004 * wave, speck = a[k+7], edge = x*x + y*y;
+      const side = ease(-.08, .12, depth), limb = ease(.95, 1.02, edge * r * r);
+      const base = b.radius * r, burst = a[k+6] * (1 - .11 * speck ** 5);
+      const radius = base + (burst - base) * f;
+      let X = x * radius, Y = y * radius;
+      if (spiral) {
+        // Faster infall near the center. The remaining shell winds into the disk.
+        const turn = -spiral * (1.1 + 16 / (2 + radius) + .58 * a[k+9]);
+        const co = Math.cos(turn), si = Math.sin(turn), pull = 1 - spiral * (.72 - .28 * lane);
+        const dx = X * co - Y * si, dy = X * si + Y * co;
+        X = dx * pull; Y = dy * pull * (1 - .5 * spiral) - .07 * X * spiral;
+      }
+      const heat = clamp(.88 * depth + .21 - b.amber * .34 + launch * (.42 + .3 * lane), -.55, 1);
+      const green = GOLD[1] + (HOT[1] - GOLD[1]) * heat, blue = GOLD[2] + (HOT[2] - GOLD[2]) * heat;
+      const surfaceLight = b.light * (.26 * side * (.12 + depth * depth) + .85 * limb) * (1 - launch);
+      const shell = launch * (1 - b.fadeMix) * (.25 + .85 * edge * edge + .36 * lane + .72 * spiral);
+      const light = density * a[k+4] * (1 + .28 * wave) * (surfaceLight + fire * .83 + shell);
+      tmp[0] = 1; tmp[1] = green; tmp[2] = blue;
+      const sx = cx + U * X, sy = cy + U * Y;
+      if (!b.back) {
+        if (light) L.dot(sx, sy, tmp, light);
+      } else {
+        path[j] = X; path[j+1] = Y; path[j+2] = light; path[j+3] = green; path[j+4] = blue;
+      }
+      if (spiral && back < .58 && speck > .56) {
+        const tail = light * spiral * (1 - ease(.1, .58, back)), length = .012 + .014 * a[k+9];
+        const dx = (.46 * X - Y) * U * length, dy = (.46 * Y + X) * U * length;
+        L.dot(sx + dx, sy + dy, tmp, tail * .86);
+        L.dot(sx + 2 * dx, sy + 2 * dy, tmp, tail * .52);
+      }
+      if (trail && speck > .62) {
+        const dx = X * U * .016 * speck, dy = Y * U * .016 * speck;
+        L.dot(sx - dx, sy - dy, tmp, light * trail * .72);
+        L.dot(sx - 2 * dx, sy - 2 * dy, tmp, light * trail * .41);
+        L.dot(sx - 3 * dx, sy - 3 * dy, tmp, light * trail * .22);
+      }
+      if (i && S_[i] === S_[i-3] && light && (trail || r > 1.005)) {
+        const dx = sx - px, dy = sy - py, n = Math.min(4, Math.ceil(Math.sqrt(dx*dx + dy*dy)));
+        const w = light * (.48 * trail + .68 * (1-launch) * limb);
+        if (w) for (let l = 1; l < n; l++) L.dot(px + dx*l/n, py + dy*l/n, tmp, w);
+      }
+      px = sx; py = sy;
+    }
+  }
+  let path = null;
+
   // a spot in space -> where it shows up. out = x, y, nearness, and the faint second picture of it on the other side of the hole
-  function see(x, y, z) { const d = y * sp + z * cp, Y = y * cp - z * sp, ro = Math.hypot(x, Y) + 1e-6, R = Math.hypot(ro, d), psi = Math.acos(clamp(d / R, -1, 1)) * (NPS - 1) / TAU, rj = clamp(Math.log(R / RA) * LRR, 0, NRR - 1.001), j = rj | 0, v = rj - j; let i = psi | 0, u = psi - i, k = i * NRR + j; const b = (T[k] * (1 - v) + T[k + 1] * v) * (1 - u) + (T[k + NRR] * (1 - v) + T[k + NRR + 1] * v) * u, f = U * DC / (DC - d), X = x / ro, Z = Y / ro, p2 = NPS - 1 - psi; i = Math.min(NPS - 2, p2 | 0); u = p2 - i; k = i * NRR + j; const b2 = ((T[k] * (1 - v) + T[k + 1] * v) * (1 - u) + (T[k + NRR] * (1 - v) + T[k + NRR + 1] * v) * u) * U, rx = X * cr - Z * sr, ry = X * sr + Z * cr; out[0] = cx + rx * b * f; out[1] = cy - ry * b * f; out[2] = d / R; out[3] = cx - rx * b2; out[4] = cy + ry * b2; return out; }
+  function see(x, y, z) { const d = y * sp + z * cp, Y = y * cp - z * sp, ro = Math.hypot(x, Y) + 1e-6, R = Math.hypot(ro, d), psi = Math.acos(clamp(d / R, -1, 1)) * (NPS - 1) / TAU, rj = clamp(Math.log(R / RA) * LRR, 0, NRR - 1.001), j = rj | 0, v = rj - j; let i = psi | 0, u = psi - i, k = i * NRR + j; const b = (T[k] * (1 - v) + T[k + 1] * v) * (1 - u) + (T[k + NRR] * (1 - v) + T[k + NRR + 1] * v) * u, f = U * DC / (DC - d), X = x / ro, Z = Y / ro, p2 = NPS - 1 - psi; i = Math.min(NPS - 2, p2 | 0); u = p2 - i; k = i * NRR + j; const b2 = ((T[k] * (1 - v) + T[k + 1] * v) * (1 - u) + (T[k + NRR] * (1 - v) + T[k + NRR + 1] * v) * u) * U, rx = X * cr - Z * sr, ry = X * sr + Z * cr; const image = bend === 1 ? b : ro + (b - ro) * bend; out[0] = cx + rx * image * f; out[1] = cy - ry * image * f; out[2] = d / R; out[3] = cx - rx * b2; out[4] = cy + ry * b2; return out; }
+  if (boot) seed = 11;
   // the gas: long thin strands of dots. Each strand keeps its own pace, faster near the hole
   const want = (api.detail === "lighter" ? 37500 : 67500) * fit, St = [], dr = [], da = [], dh = [], db = [], ds = []; while (dr.length < want) { const t0 = rn(), inner = rn() < .2, fine = !inner && rn() < .5, r0 = inner ? 2.3 + 1.15 * rn() : 2.9 + 8.1 * Math.pow(t0, 1.25), len = fine ? rr(1.6, 4.2) : rr(.3, 2.1) * (inner ? 1.6 : 1), n = Math.round(len * r0 * (big ? 8.5 : mini ? 3.6 : 5.4) * (inner ? 1.4 : 1)), lum = (.3 + 1.1 * Math.pow(rn(), 2.2)) * (inner ? 1.35 * Math.pow(clamp((r0 - 2.2) / .95, .04, 1), 1.6) : 1) * Math.pow(3.4 / r0, .42) * (fine ? 1.25 : 2.7), tilt = rr(-.3, .3) * (inner ? .3 : 1), h0 = rr(-1, 1) * .022 * r0, a0 = rn() * TAU, sd = rn() * 90, s = St.length; St.push({r:r0, a:a0}); for (let i = 0; i < n; i++) { const t = (i + rn() * .7) / n, e = Math.pow(Math.sin(Math.PI * Math.min(1, t)), .6), w = noise(t * 5 + sd, sd, 1), k = rn() < (fine ? .008 : .03); dr.push(Math.max(2.2, r0 + tilt * t + w * (fine ? .2 : .11) + 0)); da.push(t * len); dh.push(h0 + noise(t * 4, sd, 7) * .05 * r0 * .6); db.push((k ? -1 : 1) * lum * e * (k ? 1 : 1 + .62 * noise(i * .31, sd, 3))); ds.push(s); } }
   const N = dr.length, RJ = new Float32Array(N), R_ = Float32Array.from(dr), A_ = Float32Array.from(da), H_ = Float32Array.from(dh), B_ = Float32Array.from(db), S_ = Uint16Array.from(ds), RC = new Float32Array(St.length), RS = new Float32Array(St.length), CA = A_.map(Math.cos), SA = A_.map(Math.sin), RN = new Float32Array(L.slot ? 2430 : Math.round(60 * U0)), C_ = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = clamp((R_[i] - 2.9) / 3, 0, 1), b = clamp((R_[i] - 5.4) / 5.5, 0, 1); C_[i * 3] = 1 - .12 * b; C_[i * 3 + 1] = .93 - .17 * a - .24 * b; C_[i * 3 + 2] = .8 - .32 * a - .26 * b; }
   const stars = Array.from({length:mini ? 200 : 0}, () => { const y = rr(-1, 1), a = rn() * TAU, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r * 33, y * 33, Math.sin(a) * r * 33, .12 + .75 * Math.pow(rn(), 5)]; }), GOLD = [1, .8, .52], HOT = [1, .94, .84], PALE = [.86, .8, .72];
   const hubR = L.home ? i => i >= 100 ? SPOT[i - 100][0] : i === IMG ? SPOT[IMGP][0] : 5 + (i * 7 % 5) * .85 : big ? i => 10.9 + (i * 7 % 3) * .4 : () => mini ? 9 : 9.5, hubH = i => [.9, -.5, 1.5, -.9, .4, 1.2, -.3, .8, -1, .2, .6, -.7][i % 100 < 12 && i < 100 ? i : 0] * (L.home ? 0 : big ? 1.15 : .9), leaf = TOOLS.map(() => Array.from({length:big ? 49 : mini ? 9 : 22}, () => { const v = nrm([rr(-1, 1), rr(-1, 1) * (L.home ? .06 : 1), rr(-1, 1)]), l = rr(.7, 1.7) * (L.home ? .5 : big ? 1 : .8); return v.map(k => k * l); }));
   let vyaw = 0, vpit = 0, tm = 0, tw = 1, spd = .6, lit = .7, parts = [], jets = [], waves = [], wa = 0, acc = 0, pacc = [0, 0, 0, 0, 0, 0], ja = 0, prev = "idle", ptool = "", tc = 0, land = 0, rest = 99, home = L.was ? L.was[2] : .6, tick = 0, first = true; const load = [0, 0];
+  if (boot) {
+    tc = boot.time;
+    for (const s of St) s.a -= boot.orbit * 1.55 * Math.pow(3 / s.r, 1.5);
+  }
   // drag to turn the whole thing, from any side. Let go while moving and it keeps gliding, then the slow turn comes back
   L.c.onpointerdown = e => { cam.drag = 1; vyaw = vpit = 0; tm = performance.now(); L.c.setPointerCapture(e.pointerId); }; L.c.onpointerup = L.c.onpointercancel = () => { if (!cam.drag) return; cam.drag = 0; tw = 0; rest = 0; if (performance.now() - tm > 90) vyaw = vpit = 0; };
   L.c.onpointermove = e => { if (!cam.drag) return; const n = performance.now(), d = Math.max(.008, (n - tm) / 1000), a = -e.movementX * .007, b = e.movementY * .005; tm = n; cam.yaw += a; cam.pitch = clamp(cam.pitch + b, -1.45, 1.45); vyaw = clamp(vyaw * .6 + a / d * .4, -7, 7); vpit = clamp(vpit * .6 + b / d * .4, -4, 4); };
@@ -143,24 +386,70 @@ function holeScene(L) {
   const HX = {inbox:"#f0b878", email:"#eba68f", people:"#c0abea", chat:"#f2a7c3", research:"#a9b5ee", solve:"#e6d48a", images:"#8fd0c8", approve:"#ffd9a8"}, RGBH = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);
   const lite = h => RGBH(h).map(v => v + (1 - v) * .42), css = c => "rgb(" + c.map(v => Math.round(v * 255)).join(",") + ")", LT = {}, LC = {}; for (const k in HX) { LC[k] = lite(HX[k]); LT[k] = css(LC[k]); }
   const NS = {inbox:2, research:3, people:2, images:2}, MATE = [[1, .95, .85], [.8, .87, 1]];
-  let pa = .4, pv = 1, over = 0, hov = "", PP = [], fr = 0;
+  let pa = boot ? boot.page : .4, pv = 1, over = 0, hov = "", PP = [], fr = 0;
   const ARM = [], SPOT = PG.map((g, i) => { const t = i / PG.length; return [12.3 + 4.2 * t, t * TAU]; });
   if (L.home) for (let k = 0; k < 9360 * Math.max(.3, fit); k++) { const t = rn() * 1.25, w = rr(-1, 1) * rr(0, 1); ARM.push([12.3 + 4.2 * t + w * .55, t * TAU + (k & 1) * Math.PI + w * .05, rr(-.12, .12), (.35 + 1.1 * Math.pow(rn(), 3)) * (1 - Math.abs(w) * .6) * .6, rn() < .3]); }
   const AC = new Float32Array(ARM.length * 2);
   if (L.home) { const od = L.c.onpointerdown, ou = L.c.onpointerup, om = L.c.onpointermove; let px = 0, py = 0;
-    const pick = e => { const r = L.c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let b = null, bd = 1e9; for (const p of PP) { const d1 = Math.hypot(p.x - mx, p.y - my), d2 = Math.abs(p.lx - mx) < p.w / 2 + 8 && Math.abs(p.y - my) < 14 ? 0 : 1e9, d = Math.min(d1, d2); if (d < 30 && d < bd) { bd = d; b = p; } } return b; };
+    const pick = e => { const r = L.c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let b = null, bd = 1e9; for (const p of PP) { const d1 = Math.hypot(p.x - mx, p.y - my), d2 = Math.abs(p.lx - mx) < p.w / 2 + 8 && Math.abs((p.ly ?? p.y) - my) < 14 ? 0 : 1e9, d = Math.min(d1, d2); if (d < 30 && d < bd) { bd = d; b = p; } } return b; };
     L.c.onpointerdown = e => { px = e.clientX; py = e.clientY; od(e); };
     L.c.onpointerup = L.c.onpointercancel = e => { const still = Math.hypot(e.clientX - px, e.clientY - py) < 6; ou(e); if (still && e.type === "pointerup") { const p = pick(e); if (p) opts.go(p.id); } };
     L.c.onpointermove = e => { om(e); const p = pick(e); hov = p ? p.id : ""; L.c.style.cursor = p ? "pointer" : ""; };
     L.c.onpointerenter = () => { over = 1; }; L.c.onpointerleave = () => { over = 0; hov = ""; }; }
   const IMGP = PG.findIndex(g => g[1] === "images"), hubA = i => i >= 100 ? SPOT[i - 100][1] + pa + cam.yaw : L.home && i === IMG ? SPOT[IMGP][1] + pa + cam.yaw : i * TAU / (L.home ? IMG : TOOLS.length) + cam.yaw - (L.home ? tc * .05 * Math.pow(6 / hubR(i), 1.5) : 0);
   const dust = clamp(U0 * q / 30, 1, 1.9), art = mini ? null : skyArt(), GS = clamp(U0 / 50, L.slot ? .5 : .3, 1.1), sk3 = [0, 0, 0];
-  function far(v, yc, ys) { const X = v[0] * yc - v[2] * ys, z = v[0] * ys + v[2] * yc, d = v[1] * sp + z * cp; if (d > -.3) return false; const F = 24 * U / -d, a = X * F, b = (v[1] * cp - z * sp) * F, r = Math.hypot(a, b) + 1e-3, E = 4.3 * U, k = (r + Math.sqrt(r * r + 4 * E * E)) / 2 / r; sk3[0] = cx + (a * cr - b * sr) * k; sk3[1] = cy - (a * sr + b * cr) * k; return true; }
+  function far(v, yc, ys) { const X = v[0] * yc - v[2] * ys, z = v[0] * ys + v[2] * yc, d = v[1] * sp + z * cp; if (d > -.3) return false; const F = 24 * U / -d, a = X * F, b = (v[1] * cp - z * sp) * F, r = Math.hypot(a, b) + 1e-3, E = 4.3 * U, lens = (r + Math.sqrt(r * r + 4 * E * E)) / 2 / r, k = bend === 1 ? lens : 1 + (lens - 1) * bend; sk3[0] = cx + (a * cr - b * sr) * k; sk3[1] = cy - (a * sr + b * cr) * k; return true; }
   function skyStars(yc, ys) { for (const s of art.st) { if (!far(s, yc, ys)) continue; const x = sk3[0], y = sk3[1]; if (x < 0 || y < 0 || x > W || y > HC) continue; if (s[5]) L.orb(x, y, s[5], s[4], s[3] + .7); else L.dot(x, y, s[4], s[3] * dust * 1.2); } }
   function skyArtDraw(yc, ys) { const x = L.x, ds = (L.home ? 17.2 : 12) * U, z0 = U / U0; x.globalCompositeOperation = "lighter"; for (let i = 0; i < art.g.length; i += L.home ? 1 : 2) { const [im, v, z, al, rot] = art.g[i]; if (!far(v, yc, ys)) continue; const X = sk3[0], Y = sk3[1], R = z * GS * z0; if (X < -R || Y < -R || X > W + R || Y > HC + R) continue; const a = (X - cx) / ds, b = (Y - cy) / (ds * .36), f = clamp((a * a + b * b - .8) * 2.2, 0, 1) * (tail && Y > H - 30 ? clamp((Math.abs(X - cx) - Math.min(W * .24, 520)) / 90, 0, 1) : 1); if (f < .02) continue; x.save(); x.translate(X, Y); x.rotate(rot + cam.roll); x.globalAlpha = al * f; x.drawImage(im, -R / 2, -R / 2, R, R); x.restore(); } x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; }
   // the bottom melts into the page instead of stopping at a line
   let veil = null, lid = null; function melt() { const x = L.x, y0 = H - tail * .35; if (!veil) { veil = x.createLinearGradient(0, y0, 0, HC); for (let i = 0; i <= 10; i++) { const t = i / 10; veil.addColorStop(t, "rgba(8,9,11," + (t * t * (3 - 2 * t)).toFixed(3) + ")"); } } x.fillStyle = veil; x.fillRect(0, y0, W, HC - y0); if (!lid) { lid = x.createLinearGradient(0, 0, 0, 40); for (let i = 0; i <= 5; i++) { const t = 1 - i / 5; lid.addColorStop(i / 5, "rgba(8,9,11," + (t * t * (3 - 2 * t)).toFixed(3) + ")"); } } x.fillStyle = lid; x.fillRect(0, 0, W, 40); }
+  function gas(b, nw, gain, zg) {
+    // the gas. Same sums as see() and dot(), written out here: calling them 20,000 times a picture cost most of the time
+    if (first) for (let i = 0; i < N; i++) { const R = Math.hypot(R_[i], H_[i]); RJ[i] = clamp(Math.log(R / RA) * LRR, 0, NRR - 1.001); }
+    const FW = 3 * clamp(U * q / 33, .45, 4) * (L.home || side ? 1 : big ? 1.1 : .8), far2 = Math.pow(.95 * U * q, 2); let ps = -1, x1p = 0, y1p = 0, x0p = 0, y0p = 0; const lb = L.b, w3 = L.w * 3, xm = L.w - 2, ym = L.h - 2, TL = L.tl, tw_ = L.tw, g0 = lit * gain * zg, pk = (NPS - 1) / TAU, l0 = .7 * load[0], l1 = .8 * load[1], le = land * 1.5;
+    const falling = b && b.back > 0 && b.back < 1;
+    if (!b || b.back || b.fadeMix) for (let i = 0; i < N; i += 3) {
+      const j0 = i * 2, mix = falling ? path[j0 + 5] : 1;
+      if (!mix && !b.fadeMix) {
+        tmp[0] = 1; tmp[1] = path[j0+3]; tmp[2] = path[j0+4];
+        L.dot(cx + U * path[j0], cy + U * path[j0+1], tmp, path[j0+2]);
+        continue;
+      }
+      const r = R_[i], s = S_[i], joined = s === ps; ps = s; const x = r * (CA[i] * RC[s] - SA[i] * RS[s]), z = r * (SA[i] * RC[s] + CA[i] * RS[s]); let y = H_[i], e = 1; for (let w = 0; w < nw; w++) { const v = waves[w], d = (r - v[0]) * 1.7; if (d > -2.6 && d < 2.6) { const g = Math.exp(-d * d) * (1 - v[0] / 13); e += g * v[2]; y += g * .34; } } const b1 = r - 4.4, b2 = r - 7; if (b1 * b1 < 1) e += l0 * (1 - b1 * b1); if (b2 * b2 < 1.4) e += l1 * (1 - b2 * b2 / 1.4); if (r < 3.4) e += le;
+      const d = y * sp + z * cp, Y = y * cp - z * sp, r2 = x * x + Y * Y, ro = Math.sqrt(r2) + 1e-6, near0 = d / Math.sqrt(r2 + d * d), near = near0 > 1 ? 1 : near0 < -1 ? -1 : near0, at = (near + 1) * 2048, ai = at | 0, psi = (ai < 4096 ? ACOS[ai] + (ACOS[ai + 1] - ACOS[ai]) * (at - ai) : 0), rj = RJ[i], j = rj | 0, v = rj - j, v1 = 1 - v, X = x / ro, Z = Y / ro, rx = X * cr - Z * sr, ry = X * sr + Z * cr, c = i * 3, bv = B_[i], m0 = (bv < 0 ? -bv : bv) * e * g0 * (1 + .42 * x / r);
+      const strength = !b ? 1 : b.fadeMix + (1 - b.fadeMix) * (b.back ? ease(.18, 1, mix) : 0);
+      for (let side = s % 3 || !strength || mix < .7 ? 1 : 0; side < 2; side++) {                      // side 1: the strand itself. side 0: its faint second picture, for every other strand
+        const p = side ? psi : NPS - 1 - psi; let n = p | 0; if (n > NPS - 2) n = NPS - 2; const u = p - n, k = n * NRR + j, bb = ((T[k] * v1 + T[k + 1] * v) * (1 - u) + (T[k + NRR] * v1 + T[k + NRR + 1] * v) * u) * U, f = side ? (bend === 1 ? bb : ro * U * (1 - bend) + bb * bend) * DC / (DC - d) : -bb;
+        let sx = cx + rx * f, sy = cy - ry * f;
+        if (falling && side && mix < 1) {
+          sx += (cx + U * path[j0] - sx) * (1 - mix);
+          sy += (cy + U * path[j0+1] - sy) * (1 - mix);
+          const dx = sx - cx, dy = sy - cy, edge = 2.6 * U * b.disk, dist = Math.sqrt(dx * dx + dy * dy);
+          tmp[0] = 1; tmp[1] = path[j0+3]; tmp[2] = path[j0+4];
+          const rim = 1 - ease(0, U * 1.25, Math.abs(dist - edge));
+          const energy = path[j0+2] * (1 - ease(.15, 1, mix)) * ease(edge - 1, edge + 1, dist);
+          L.dot(sx, sy, tmp, energy * (1 + 2.4 * rim * b.disk));
+          // Thin tangential wakes where the returning gas brushes the growing shadow.
+          const wake = rim * b.disk * energy;
+          if (wake) {
+            L.dot(sx - dy * .022, sy + dx * .022, HOT, wake * 1.6);
+            L.dot(sx - dy * .044, sy + dx * .044, GOLD, wake * .85);
+          }
+          if (!strength) continue;
+        }
+        const qx = sx * q, qy = sy * q, ox = side ? x1p : x0p, oy = side ? y1p : y0p; if (side) { x1p = qx; y1p = qy; } else { x0p = qx; y0p = qy; }
+        if (side && bv < 0) { tmp[0] = C_[c]; tmp[1] = C_[c + 1]; tmp[2] = C_[c + 2]; L.orb(sx, sy, big ? 1.9 : 1.5, tmp, strength * m0 * 1.5 * (.7 + .3 * near)); }
+        if (!joined) continue; const ddx = qx - ox, ddy = qy - oy, d2 = ddx * ddx + ddy * ddy; if (d2 > far2) continue; const ns = Math.ceil(Math.sqrt(d2) * (falling ? .12 + .48 * ease(.78, 1, mix) : .6)) || 1, m = (side || !falling ? strength : strength * ease(.7, 1, mix)) * (side ? m0 * (.66 + .2 * near) : m0 * (.42 - .28 * near)) * FW / ns, cr_ = C_[c] * m, cg = C_[c + 1] * m, cb = C_[c + 2] * m, ix_ = ddx / ns, iy_ = ddy / ns; let X_ = ox, Y_ = oy;
+        const bx0 = (ox < qx ? ox : qx) | 0, bx1 = ((ox > qx ? ox : qx) | 0) + 1, by0 = (oy < qy ? oy : qy) | 0, by1 = ((oy > qy ? oy : qy) | 0) + 1; if (bx0 < 1 || by0 < 1 || bx1 >= xm || by1 >= ym) continue;
+        for (let ty = by0 >> 4; ty <= by1 >> 4; ty++) for (let tx = bx0 >> 4; tx <= bx1 >> 4; tx++) TL[ty * tw_ + tx] = 1;
+        for (let g = 0; g < ns; g++) { X_ += ix_; Y_ += iy_; const ix = X_ | 0, iy = Y_ | 0;
+          const fx = X_ - ix, fy = Y_ - iy, k0 = iy * w3 + ix * 3, k2 = k0 + w3; let h = (1 - fx) * (1 - fy); lb[k0] += cr_ * h; lb[k0 + 1] += cg * h; lb[k0 + 2] += cb * h; h = fx * (1 - fy); lb[k0 + 3] += cr_ * h; lb[k0 + 4] += cg * h; lb[k0 + 5] += cb * h; h = (1 - fx) * fy; lb[k2] += cr_ * h; lb[k2 + 1] += cg * h; lb[k2 + 2] += cb * h; h = fx * fy; lb[k2 + 3] += cr_ * h; lb[k2 + 4] += cg * h; lb[k2 + 5] += cb * h; } } }
+  }
   function draw(dt) {
+    const b = boot;
+    bend = b ? b.bend : 1;
+    compact = mini && b ? (1 - b.fadeMix) * (1 - ease(5.2, 6.95, b.t)) : 0;
+    if (!b && surface) surface = path = cells = longitude = null;
     const zm = zoom(dt), zg = Math.min(1, Math.pow(zm, 1.3)); U = U0 * zm; const st = S.state, ti = TOOLS.indexOf(S.tool); tc += dt; if (st !== prev || S.tool !== ptool) { if (prev === "write" && st !== "write") waves.push([2.6, 7.5, 2.6]); else if (prev === "tool" || prev === "draw") waves.push([2.6, 6, 1.3]); prev = st; ptool = S.tool; }
     spd += (({idle:.5, read:1, think:.85, tool:1.15, write:.9 + S.tps / 60, stuck:.04, draw:1})[st] - spd) * Math.min(1, dt * 1.6); lit += (({idle:.72, stuck:.36})[st] || 1) * Math.min(1, dt * 2) - lit * Math.min(1, dt * 2);
     const turn = dt * .05 * Math.min(1, spd); home -= turn; L.fast = cam.drag || Math.hypot(vyaw, vpit) > .05 || (rest > 4 && Math.abs(cam.pitch - .2) > .01); if (!cam.drag) { rest += dt; tw = Math.min(1, tw + dt * .4); const k = Math.exp(-dt * 1.6), g = clamp((rest - 4) / 2.5, 0, 1), back = 1 - Math.exp(-dt * 1.3 * g * g); cam.pitch += (.2 - cam.pitch) * back; let dy = home - cam.yaw; dy -= TAU * Math.round(dy / TAU); cam.yaw += dy * back; cam.yaw += vyaw * dt - turn * tw; cam.pitch = clamp(cam.pitch + vpit * dt, -1.45, 1.45); vyaw *= k; vpit *= k; } const P = cam.pitch + .02 * Math.sin(tc * .21); sp = Math.sin(P); cp = Math.cos(P); cr = Math.cos(cam.roll); sr = Math.sin(cam.roll);
@@ -169,23 +458,20 @@ function holeScene(L) {
     wa -= dt; if (st === "think" && wa < 0) { wa = 1.05; waves.push([2.6, 3.1, 1.7]); } waves = waves.filter(w => (w[0] += dt * w[1]) < 13); land *= Math.exp(-dt * 2);
     const nw = waves.length, gain = .93 * Math.pow(clamp(35 / U0, 1, 4), .6) * (L.slot ? 1 : clamp(Math.pow(U0 / 32, .8), 1, 1.6)); const yc = Math.cos(cam.yaw), ys = Math.sin(cam.yaw); if (art) skyStars(yc, ys); else for (const s of stars) { const o = see(s[0] * yc - s[2] * ys, s[1], s[0] * ys + s[2] * yc); if (o[2] < -.2) L.dot(o[0], o[1], PALE, s[3]); } fr++;
     for (let i = 0; i < St.length; i++) { St[i].a -= dt * spd * 1.55 * Math.pow(3 / St[i].r, 1.5); RC[i] = Math.cos(St[i].a + cam.yaw); RS[i] = Math.sin(St[i].a + cam.yaw); }
-    // the gas. Same sums as see() and dot(), written out here: calling them 20,000 times a picture cost most of the time
-    if (first) for (let i = 0; i < N; i++) { const R = Math.hypot(R_[i], H_[i]); RJ[i] = clamp(Math.log(R / RA) * LRR, 0, NRR - 1.001); }
-    const FW = 3 * clamp(U * q / 33, .45, 4) * (L.home || side ? 1 : big ? 1.1 : .8), far2 = Math.pow(.95 * U * q, 2); let ps = -1, x1p = 0, y1p = 0, x0p = 0, y0p = 0; const lb = L.b, w3 = L.w * 3, xm = L.w - 2, ym = L.h - 2, TL = L.tl, tw_ = L.tw, g0 = lit * gain * zg, pk = (NPS - 1) / TAU, l0 = .7 * load[0], l1 = .8 * load[1], le = land * 1.5;
-    for (let i = 0; i < N; i += 3) { const r = R_[i], s = S_[i], joined = s === ps; ps = s; const x = r * (CA[i] * RC[s] - SA[i] * RS[s]), z = r * (SA[i] * RC[s] + CA[i] * RS[s]); let y = H_[i], e = 1; for (let w = 0; w < nw; w++) { const v = waves[w], d = (r - v[0]) * 1.7; if (d > -2.6 && d < 2.6) { const g = Math.exp(-d * d) * (1 - v[0] / 13); e += g * v[2]; y += g * .34; } } const b1 = r - 4.4, b2 = r - 7; if (b1 * b1 < 1) e += l0 * (1 - b1 * b1); if (b2 * b2 < 1.4) e += l1 * (1 - b2 * b2 / 1.4); if (r < 3.4) e += le;
-      const d = y * sp + z * cp, Y = y * cp - z * sp, r2 = x * x + Y * Y, ro = Math.sqrt(r2) + 1e-6, near0 = d / Math.sqrt(r2 + d * d), near = near0 > 1 ? 1 : near0 < -1 ? -1 : near0, at = (near + 1) * 2048, ai = at | 0, psi = (ai < 4096 ? ACOS[ai] + (ACOS[ai + 1] - ACOS[ai]) * (at - ai) : 0), rj = RJ[i], j = rj | 0, v = rj - j, v1 = 1 - v, X = x / ro, Z = Y / ro, rx = X * cr - Z * sr, ry = X * sr + Z * cr, c = i * 3, bv = B_[i], m0 = (bv < 0 ? -bv : bv) * e * g0 * (1 + .42 * x / r);
-      for (let side = s % 3 ? 1 : 0; side < 2; side++) {                      // side 1: the strand itself. side 0: its faint second picture, for every other strand
-        const p = side ? psi : NPS - 1 - psi; let n = p | 0; if (n > NPS - 2) n = NPS - 2; const u = p - n, k = n * NRR + j, bb = ((T[k] * v1 + T[k + 1] * v) * (1 - u) + (T[k + NRR] * v1 + T[k + NRR + 1] * v) * u) * U, f = side ? bb * DC / (DC - d) : -bb, sx = cx + rx * f, sy = cy - ry * f, qx = sx * q, qy = sy * q, ox = side ? x1p : x0p, oy = side ? y1p : y0p; if (side) { x1p = qx; y1p = qy; } else { x0p = qx; y0p = qy; }
-        if (side && bv < 0) { tmp[0] = C_[c]; tmp[1] = C_[c + 1]; tmp[2] = C_[c + 2]; L.orb(sx, sy, big ? 1.9 : 1.5, tmp, m0 * 1.5 * (.7 + .3 * near)); }
-        if (!joined) continue; const ddx = qx - ox, ddy = qy - oy, d2 = ddx * ddx + ddy * ddy; if (d2 > far2) continue; const ns = Math.ceil(Math.sqrt(d2) * .6) || 1, m = (side ? m0 * (.66 + .2 * near) : m0 * (.42 - .28 * near)) * FW / ns, cr_ = C_[c] * m, cg = C_[c + 1] * m, cb = C_[c + 2] * m, ix_ = ddx / ns, iy_ = ddy / ns; let X_ = ox, Y_ = oy;
-        const bx0 = (ox < qx ? ox : qx) | 0, bx1 = ((ox > qx ? ox : qx) | 0) + 1, by0 = (oy < qy ? oy : qy) | 0, by1 = ((oy > qy ? oy : qy) | 0) + 1; if (bx0 < 1 || by0 < 1 || bx1 >= xm || by1 >= ym) continue;
-        for (let ty = by0 >> 4; ty <= by1 >> 4; ty++) for (let tx = bx0 >> 4; tx <= bx1 >> 4; tx++) TL[ty * tw_ + tx] = 1;
-        for (let g = 0; g < ns; g++) { X_ += ix_; Y_ += iy_; const ix = X_ | 0, iy = Y_ | 0;
-          const fx = X_ - ix, fy = Y_ - iy, k0 = iy * w3 + ix * 3, k2 = k0 + w3; let h = (1 - fx) * (1 - fy); lb[k0] += cr_ * h; lb[k0 + 1] += cg * h; lb[k0 + 2] += cb * h; h = fx * (1 - fy); lb[k0 + 3] += cr_ * h; lb[k0 + 4] += cg * h; lb[k0 + 5] += cb * h; h = (1 - fx) * fy; lb[k2] += cr_ * h; lb[k2 + 1] += cg * h; lb[k2 + 2] += cb * h; h = fx * fy; lb[k2 + 3] += cr_ * h; lb[k2 + 4] += cg * h; lb[k2 + 5] += cb * h; } } }
+    if (b) {
+      b.time = tc; b.orbit += dt * spd;
+      if (b.phase === "sky") fr = 0;
+      if (b.phase === "sky" && !L.slot) { L.show(); if (art) skyArtDraw(yc, ys); if (tail) melt(); return; }
+      if (b.back && b.back < 1) path ||= new Float32Array(Math.ceil(N / 3) * 6);
+      if (b.phase !== "sky" && b.back < 1) birth(b);
+      else surface = path = cells = longitude = null;
+    }
+    gas(b, nw, gain, zg);
     // the thin ring of light right at the edge of the dark
-    const nr = RN.length; tick = tick + 1 & 3; for (let i = 0; i < nr; i++) { const a = i / nr * TAU; if ((i & 3) === tick || first) RN[i] = noise(Math.cos(a) * 3, Math.sin(a) * 3, tc * .8 * spd + 5); const b = 2.62 * U * (1 + .004 * Math.sin(i * 7.7)), g = lit * zg * (.5 + .3 * RN[i] + .16 * Math.cos(a)) * (1 + land * .8); L.dot(cx + Math.cos(a) * b, cy + Math.sin(a) * b, HOT, g * (big ? 1.25 : 1)); }
+    if (!b || b.ring) { const nr = RN.length; tick = tick + 1 & 3; for (let i = 0; i < nr; i++) { const a = i / nr * TAU; if ((i & 3) === tick || first) RN[i] = noise(Math.cos(a) * 3, Math.sin(a) * 3, tc * .8 * spd + 5); const radius = 2.62 * U * (1 + .004 * Math.sin(i * 7.7)), g = lit * zg * (.5 + .3 * RN[i] + .16 * Math.cos(a)) * (1 + land * .8); L.dot(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, HOT, g * (big ? 1.25 : 1) * (b ? b.ring : 1)); } }
     first = false;
     // what falls in: dots from the tool in use, or from several places while reading
+    if (!b || b.ring) {
     acc += dt * (st === "tool" ? 300 : st === "read" ? 190 : st === "think" ? 8 : 0) * (big ? 1 : .55); while (acc > 1) { acc--; const k = st === "tool" ? ti : st === "read" ? [0, 5, 6, 8, 1][Math.random() * 5 | 0] : Math.random() * 10 | 0, g = () => Math.random() - Math.random(); parts.push([k, 0, (st === "tool" ? .4 : .33) + Math.random() * .08, g() * .55, g() * .06, g() * .4, Math.random() < .1 ? 1 : 0]); }
     // Telegram: messages from you fall in, messages to you stream back out
     if (st === "draw") { pacc[2] += dt * 190 * (big ? 1 : .55); while (pacc[2] > 1) { pacc[2]--; const g = () => Math.random() - Math.random(); parts.push([IMG, 0, (.45 + Math.random() * .15) / clamp(spd, .08, 1.2), g() * .55, g() * .06, g() * .4, Math.random() < .12 ? 1 : 0, 1]); } }      // a picture being made streams out to Images
@@ -196,31 +482,54 @@ function holeScene(L) {
     parts = parts.filter(u => { u[1] += dt * u[2] * Math.max(.08, Math.min(1.2, spd)); if (u[1] >= 1) { if (!u[7]) land = Math.min(1, land + .03); return false; } const e = hubR(u[0]), hh = hubH(u[0]); for (let k = 0; k < 3; k++) { const t0 = Math.max(0, u[1] - k * .009), t = u[7] ? 1 - t0 : t0, s = Math.pow(t, 1.4), r = e - (e - 2.3) * s + u[3] * (1 - s), a = hubA(u[0]) - Math.pow(t, 1.7) * 4 + u[4], o = see(r * Math.cos(a), (hh + u[5]) * (1 - s) * (1 - s), r * Math.sin(a)); if (u[6] && !k) L.orb(o[0], o[1], big ? 2.6 : 1.9, HOT, 1.8); else L.dot(o[0], o[1], u[0] >= 100 ? LC[PG[u[0] - 100][1]] : GOLD, (1.25 - k * .35) * (u[0] >= 100 ? 1 : act[u[0]] > .3 ? 1.5 : .6)); } return true; });
     // writing: text leaves as two twisting jets of dots
     ja += st === "write" ? dt * S.tps * (big ? 17 : mini ? 4 : 8) : 0; while (ja > 1) { ja--; jets.push([0, .34 + Math.random() * .22, Math.random() * TAU, Math.pow(Math.random(), 1.6), Math.random() < .5 ? -1 : 1, Math.random() < .05 ? 1 : 0]); } const jl = big ? 8.6 : 9.2; jets = jets.filter(u => { u[0] += dt * u[1]; if (u[0] > 1) return false; const t = u[0], y = u[4] * (1.05 + jl * t), r = u[3] * (.12 + .95 * Math.pow(t, .75)), a = u[2] - t * 9, o = see(r * Math.cos(a), y, r * Math.sin(a)), f = Math.min(1, t * 8) * Math.pow(1 - t, 1.2); if (u[5]) L.orb(o[0], o[1], big ? 2.4 : 1.7, HOT, 2.2 * f); else L.dot(o[0], o[1], HOT, 1.5 * f); return true; });
+    }
     // the tools and the notes, mails and people around them
-    const hubs = TOOLS.map((nm, i) => { const a = hubA(i), r = hubR(i), x = r * Math.cos(a), y = hubH(i), z = r * Math.sin(a), o = see(x, y, z), p = [o[0], o[1], o[2]], A = act[i], src = st === "read" && [0, 5, 6, 8, 1].includes(i) ? .35 : 0; if (L.home && i === IMG) return {nm, i, p, a:A, planet:1}; if (!mini || A > .05) { const al = (.95 + .3 * p[2]) * Math.max(.75, lit), c = A > .05 || src ? GOLD : PALE; for (const f of leaf[i]) { const e = see(x + f[0], y + f[1], z + f[2]), ex = e[0], ey = e[1]; L.line(p[0], p[1], ex, ey, c, .13 * al + .5 * A + src * .4); L.orb(ex, ey, big ? 2.1 : 1.6, c, (1.5 + 2 * A) * al); } L.orb(p[0], p[1], (big ? 4.6 : 3.5) + A * 2, A > .05 ? HOT : [1, .95, .88], 2.6 * al + 2 * A); if (A > .05) { L.orb(p[0], p[1], big ? 46 : 28, GOLD, A * .8); let lx = p[0], ly = p[1]; for (let k = 1; k <= 44; k++) { const t = k / 44, s = Math.pow(t, 1.4), b = a - Math.pow(t, 1.7) * 4, q = r - (r - 2.3) * s, e = see(q * Math.cos(b), y * (1 - s) * (1 - s), q * Math.sin(b)), ex = e[0], ey = e[1]; if (Math.hypot(ex - lx, ey - ly) < U * 1.6) L.line(lx, ly, ex, ey, HOT, A * .75); lx = ex; ly = ey; } } } return {nm:i === IMG && st === "draw" ? "Images, " + Math.round(S.pct) + "%" : i === PHONE && A > .3 ? (S.tout > 0 ? "Telegram, sending" : S.tin > 0 ? "Telegram, message in" : nm) : toolName(nm), i, p, a:A}; });
+    const hubs = TOOLS.map((nm, i) => { const alpha = b ? b.fadeMix + (1 - b.fadeMix) * ease(5.1 + i * .11, 5.8 + i * .11, b.t) : 1;
+      if (!alpha) return {i, planet:1, a:0};
+      const a = hubA(i), r = hubR(i), x = r * Math.cos(a), y = hubH(i), z = r * Math.sin(a), o = see(x, y, z), p = [o[0], o[1], o[2]], A = act[i], src = st === "read" && [0, 5, 6, 8, 1].includes(i) ? .35 : 0; if (L.home && i === IMG) return {nm, i, p, a:A, planet:1}; if (!mini || A > .05) { const al = (.95 + .3 * p[2]) * Math.max(.75, lit), c = A > .05 || src ? GOLD : PALE; for (const f of leaf[i]) { const e = see(x + f[0], y + f[1], z + f[2]), ex = e[0], ey = e[1]; L.line(p[0], p[1], ex, ey, c, alpha * (.13 * al + .5 * A + src * .4)); L.orb(ex, ey, big ? 2.1 : 1.6, c, alpha * (1.5 + 2 * A) * al); } L.orb(p[0], p[1], (big ? 4.6 : 3.5) + A * 2, A > .05 ? HOT : [1, .95, .88], alpha * (2.6 * al + 2 * A)); if (A > .05) { L.orb(p[0], p[1], big ? 46 : 28, GOLD, alpha * A * .8); let lx = p[0], ly = p[1]; for (let k = 1; k <= 44; k++) { const t = k / 44, s = Math.pow(t, 1.4), b = a - Math.pow(t, 1.7) * 4, q = r - (r - 2.3) * s, e = see(q * Math.cos(b), y * (1 - s) * (1 - s), q * Math.sin(b)), ex = e[0], ey = e[1]; if (Math.hypot(ex - lx, ey - ly) < U * 1.6) L.line(lx, ly, ex, ey, HOT, alpha * A * .75); lx = ex; ly = ey; } } } return {nm:i === IMG && st === "draw" ? "Images, " + Math.round(S.pct) + "%" : i === PHONE && A > .3 ? (S.tout > 0 ? "Telegram, sending" : S.tin > 0 ? "Telegram, message in" : nm) : toolName(nm), i, p, a:A * alpha, alpha}; });
 
-    if (L.home) { pv += ((over ? 0 : 1) - pv) * Math.min(1, dt * 3); pa += dt * TAU / 120 * pv; PP = [];
+    if (L.home) { pv += ((over ? 0 : 1) - pv) * Math.min(1, dt * 3); pa += dt * TAU / 120 * pv; if (b) b.page = pa; PP = [];
       const put = (g, o, fixed, multi, c) => { const id = g[1], h = hov === id, asked = (S.askT > 0 || S.replay) && pageNow() === id, live = asked || hubs.some(u => u.a > .3 && feeds(u.i) === id), al = (.5 + .5 * clamp(o[2] + .45, 0, 1)) * (h ? 1.35 : 1);
         if (!multi) L.star(o[0], o[1], big ? 3.6 : 2.8, c, (2.4 + (live ? 2.2 : 0) + (h ? 1.6 : 0) + (fixed ? 1 : 0)) * al); if (fixed) for (let k = 0; k < Math.min(6, g[2]); k++) { const b = tc * .8 + k * TAU / Math.min(6, g[2]); L.star(o[0] + 17 * Math.cos(b), o[1] + 5 * Math.sin(b), big ? 1.7 : 1.4, GOLD, 1.6); } if (live || h || fixed) L.star(o[0], o[1], big ? 30 : 22, fixed ? GOLD : c, fixed ? (g[2] ? .28 : .12) : .4);
         PP.push({id, x:o[0], y:Math.max(18, o[1]), z:o[2], nm:g[0], n:g[2] || "", live, h, fixed}); };
       const rot = pa + cam.yaw;
-      for (let k = 0, f = fr % 3; k < ARM.length; k++) { const d = ARM[k], c = k * 2; if (k % 3 === f || fr < 4 || L.fast) { const a = d[1] + rot, o = see(d[0] * Math.cos(a), d[2], d[0] * Math.sin(a)); AC[c] = o[0]; AC[c + 1] = o[1]; } L.dot(AC[c], AC[c + 1], d[4] ? GOLD : PALE, d[3] * .75 * lit * dust); }
-      PG.forEach((g, i) => { const id = g[1], col = LC[id], a = SPOT[i][1] + rot, r = SPOT[i][0], X = r * Math.cos(a), Z = r * Math.sin(a), o = see(X, 0, Z), n = Math.min(6, CNT[id] || 0);
-        for (const [mr, on] of [[.85, 1], [1.4, n > 1]]) if (on) for (let k = 0; k < 64; k++) { const b = k / 64 * TAU, q = see(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.dot(q[0], q[1], col, .42); }
-        for (let k = 0; k < Math.max(1, n); k++) { const mr = n ? (k % 2 ? 1.4 : .85) : .85, b = tc * (k % 2 ? .55 : .9) + k * TAU / Math.max(1, n) + i, q = see(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.star(q[0], q[1], big ? 2 : 1.6, col, n ? 1.9 : 1); }
-        const ns = NS[id] || 1; if (ns > 1) for (let k = 0; k < ns; k++) { const b = tc * (ns === 3 ? 1.1 : 1.5) + k * TAU / ns + i, q = see(X + .46 * Math.cos(b), 0, Z + .46 * Math.sin(b)), c = k ? MATE[k - 1] : col; L.star(q[0], q[1], big ? (k ? 3.2 : 3.8) : (k ? 2.5 : 3), c, k ? 2.8 : 3.4); L.star(q[0], q[1], big ? 12 : 9, c, .35); }
+      if (!b || b.phase !== "sky") {
+      for (let k = 0, f = fr % 3; k < ARM.length; k++) { const d = ARM[k], c = k * 2; if (k % 3 === f || fr < 4 || L.fast) { const a = d[1] + rot, o = see(d[0] * Math.cos(a), d[2], d[0] * Math.sin(a)); AC[c] = o[0]; AC[c + 1] = o[1]; } let light = d[3] * .75 * lit * dust;
+        if (b && b.front && b.t < 4.6) {
+          const delta = Math.sqrt((AC[c] - cx) ** 2 + (AC[c+1] - cy) ** 2) / U - b.front * 18;
+          light *= 1 + 2.5 * (1 - ease(0, 2.1, Math.abs(delta))) * (1 - ease(3.3, 4.6, b.t)) * (1 - b.fadeMix);
+        }
+        L.dot(AC[c], AC[c + 1], d[4] ? GOLD : PALE, light); }
+      PG.forEach((g, i) => { const id = g[1], col = LC[id], a = SPOT[i][1] + rot, r = SPOT[i][0], X = r * Math.cos(a), Z = r * Math.sin(a), o = planet(X, 0, Z), n = Math.min(6, CNT[id] || 0);
+        for (const [mr, on] of [[.85, 1], [1.4, n > 1]]) if (on) for (let k = 0; k < 64; k++) { const b = k / 64 * TAU, q = planet(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.dot(q[0], q[1], col, .42); }
+        for (let k = 0; k < Math.max(1, n); k++) { const mr = n ? (k % 2 ? 1.4 : .85) : .85, b = tc * (k % 2 ? .55 : .9) + k * TAU / Math.max(1, n) + i, q = planet(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.star(q[0], q[1], big ? 2 : 1.6, col, n ? 1.9 : 1); }
+        const ns = NS[id] || 1; if (ns > 1) for (let k = 0; k < ns; k++) { const b = tc * (ns === 3 ? 1.1 : 1.5) + k * TAU / ns + i, q = planet(X + .46 * Math.cos(b), 0, Z + .46 * Math.sin(b)), c = k ? MATE[k - 1] : col; L.star(q[0], q[1], big ? (k ? 3.2 : 3.8) : (k ? 2.5 : 3), c, k ? 2.8 : 3.4); L.star(q[0], q[1], big ? 12 : 9, c, .35); }
         put([id === "images" && st === "draw" ? "Images " + Math.round(S.pct) + "%" : g[0], id, CNT[id] || 0], [o[0], o[1], o[2]], false, ns > 1, col); });
+      }
       if (L.slot) put(["Approve", "approve", CNT.approve || 0], [cx - 7.6 * U, H - 30, 1], true, false, LC.approve);
       for (const u of hubs) if (u.a > .05 && feeds(u.i)) { const p = PP.find(q => q.id === feeds(u.i)); const g = PG.findIndex(q => q[1] === feeds(u.i)); if (!p || g < 0 || u.planet) continue;      // the link curves around the hole, never across it
         const a0 = hubA(u.i), r0 = hubR(u.i), y0 = hubH(u.i), da = Math.atan2(Math.sin(hubA(100 + g) - a0), Math.cos(hubA(100 + g) - a0)), dr = hubR(100 + g) - r0; let lx = u.p[0], ly = u.p[1];
         for (let k = 1; k <= 40; k++) { const t = k / 40, b = a0 + da * t, q = r0 + dr * t, e = see(q * Math.cos(b), y0 * (1 - t), q * Math.sin(b)), ex = e[0], ey = e[1]; if (Math.hypot(ex - lx, ey - ly) < U * 2.5) L.line(lx, ly, ex, ey, LC[PG[g][1]], u.a * .55); lx = ex; ly = ey; } } }
-    L.show(); if (art) skyArtDraw(yc, ys); if (tail) melt(); L.stars(); label(hubs); }
+    L.show(); if (art) skyArtDraw(yc, ys); if (tail) melt();
+    if (b && b.disk && b.back < 1) {
+      const x = L.x; x.globalAlpha = (1 - b.fadeMix) * (1 - ease(4.5, 5.9, b.t)); x.fillStyle = "#08090b";
+      x.beginPath(); x.arc(cx, cy, 2.57 * U * b.disk, 0, TAU); x.fill(); x.globalAlpha = 1;
+    }
+    L.stars(); label(hubs); }
   function label(hs) { const x = L.x, z = 12.5, busy = Math.max(0, ...hs.map(u => u.planet ? 0 : u.a)); x.textBaseline = "middle"; const it = []; for (const u of hs) { if (u.planet) continue; const on = u.a > .3; if (U0 < 15 || U < U0 * .7 && !on) continue; /* small views: the line at the top names the tool */ const r = u.p[0] > cx; it.push({...u, on, r, y:u.p[1], x:u.p[0] + (r ? 10 : -10), al:on ? 1 : (.88 + .12 * u.p[2]) * (1 - .25 * busy)}); }
     for (const side of [true, false]) { const a = it.filter(o => o.r === side); if (!mini && !L.home) for (const o of a) if (side) o.y = Math.max(o.y, 46); else if (o.x < (big ? 330 : 215) && o.y < (big ? 160 : 124)) o.y = big ? 160 : 124; a.sort((p, t) => p.y - t.y); for (let k = 1; k < a.length; k++) if (a[k].y - a[k - 1].y < z + 3) a[k].y = a[k - 1].y + z + 3; }
     // a tool in use keeps its name clear of the page names next to it
     if (L.home) for (const o of it) if (o.on) { x.font = "600 " + (z + 2) + "px 'Segoe UI Variable Display','Segoe UI',sans-serif"; const w = x.measureText(o.nm).width, x0 = o.r ? o.x : o.x - w, hit = y => PP.some(p => { const pw = (p.nm.length + 3) * 7.5, p0 = p.x > cx ? Math.min(p.x + 13, W - pw - 8) : Math.max(p.x - 13, pw + 8) - pw; return Math.abs(p.y - y) < 17 && p0 < x0 + w && p0 + pw > x0; }); const d = [0, 9, -9, 18, -18, 27, -27, 36, -36, 48, -48, 60, -60].find(k => !hit(o.y + k)); o.y += d || 0; }
-    for (const o of it) { x.font = (o.on ? "600 " + (z + 2) : "300 " + z) + "px 'Segoe UI Variable Display','Segoe UI',sans-serif"; const w = x.measureText(o.nm).width, X = o.r ? Math.min(o.x, W - w - 8) : Math.max(o.x, w + 8); x.textAlign = o.r ? "left" : "right"; x.globalAlpha = o.al; if (L.home || side) { x.lineJoin = "round"; x.lineWidth = 4; x.strokeStyle = "rgba(8,9,11,.8)"; x.strokeText(o.nm, X, o.y); } x.fillStyle = o.on ? "#fff0dc" : "#f3ede4"; x.fillText(o.nm, X, o.y); } x.globalAlpha = 1;
-    if (L.home) { const F = n => "px 'Segoe UI Variable Display','Segoe UI',sans-serif", fs = big ? 16 : L.slot ? 14.5 : 14; for (const p of PP) { if (mini && !p.h && !p.live) continue; const r = p.x > cx, t = p.fixed && p.n ? p.n + " for approval" : p.nm + (p.n ? "  " + p.n : ""); x.font = (p.h || p.live || p.fixed ? "400 " : "350 ") + fs + F(); const w = x.measureText(t).width, X = r ? Math.min(p.x + 13, W - w - 8) : Math.max(p.x - 13, w + 8);
+    for (const o of it) { x.font = (o.on ? "600 " + (z + 2) : "300 " + z) + "px 'Segoe UI Variable Display','Segoe UI',sans-serif"; const w = x.measureText(o.nm).width, X = o.r ? Math.min(o.x, W - w - 8) : Math.max(o.x, w + 8); x.textAlign = o.r ? "left" : "right"; x.globalAlpha = o.al * o.alpha; if (L.home || side) { x.lineJoin = "round"; x.lineWidth = 4; x.strokeStyle = "rgba(8,9,11,.8)"; x.strokeText(o.nm, X, o.y); } x.fillStyle = o.on ? "#fff0dc" : "#f3ede4"; x.fillText(o.nm, X, o.y); } x.globalAlpha = 1;
+    if (L.home) { const F = n => "px 'Segoe UI Variable Display','Segoe UI',sans-serif", fs = big ? 16 : L.slot ? 14.5 : 14; for (const p of PP) { if (mini && (compact === 1 || !p.h && !p.live)) {
+        if (compact) {
+          x.font = "400 11px 'Segoe UI',sans-serif"; x.textAlign = "center"; x.globalAlpha = compact;
+          p.w = x.measureText(p.nm).width; p.lx = clamp(p.x, p.w / 2 + 5, W - p.w / 2 - 5);
+          p.ly = p.y + (p.y > 126 ? 13 : -13); x.lineJoin = "round"; x.lineWidth = 4;
+          x.strokeStyle = "#08090b"; x.strokeText(p.nm, p.lx, p.ly); x.fillStyle = LT[p.id]; x.fillText(p.nm, p.lx, p.ly);
+        }
+        continue;
+      } const r = p.x > cx, t = p.fixed && p.n ? p.n + " for approval" : p.nm + (p.n ? "  " + p.n : ""); x.font = (p.h || p.live || p.fixed ? "400 " : "350 ") + fs + F(); const w = x.measureText(t).width, X = r ? Math.min(p.x + 13, W - w - 8) : Math.max(p.x - 13, w + 8);
       x.textAlign = r ? "left" : "right"; x.globalAlpha = p.fixed || p.h ? 1 : .8 + .2 * clamp(p.z + .5, 0, 1); x.lineJoin = "round"; x.lineWidth = 5; x.strokeStyle = "rgba(8,9,11,.82)"; x.strokeText(t, X, p.y); x.fillStyle = LT[p.id]; x.fillText(t, X, p.y);
       const cap = p.h && CAP(p.id); if (cap) { x.font = "400 13.5" + F(); const cw = x.measureText(cap).width, cX = r ? Math.min(X, W - cw - 8) : Math.max(X, cw + 8); x.globalAlpha = 1; x.strokeText(cap, cX, p.y + 22); x.fillStyle = "#c9c1b6"; x.fillText(cap, cX, p.y + 22); x.font = "400 " + fs + F(); }
       p.w = w; p.lx = r ? X + w / 2 : X - w / 2; if (p.h) { x.globalAlpha = .8; x.fillStyle = LT[p.id]; x.fillRect(r ? X : X - w, p.y + 11, w, 1); } } x.globalAlpha = 1; }
@@ -252,7 +561,7 @@ function mount(size, root, w, h, was) {
   function chart() { x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, CW, 46); const n = S.hist.length, off = S.ht / .2, X = i => CW - 3 - (n - 1 - i + off) * (CW / 200), top = Math.max(34, ...S.hist.map(v => v[0])), Y = v => 43 - v / top * 38; x.lineWidth = 1.4; x.lineJoin = "round"; for (let i = Math.max(1, n - 202); i < n;) { const k = S.hist[i][1]; x.beginPath(); x.moveTo(X(i - 1), Y(S.hist[i - 1][0])); while (i < n && S.hist[i][1] === k) { x.lineTo(X(i), Y(S.hist[i][0])); i++; } x.strokeStyle = HEX[k]; x.globalAlpha = S.hist[i - 1][0] < .5 ? .35 : 1; x.stroke(); } x.globalAlpha = 1; }
   function top() {               // the big number: several times a second
     const im = S.live && S.live.images, dw = st0 => st0 === "draw" && im && im.job, st = S.state, tl = st === "read" || st === "tool" || st === "stuck", A = S.live; if (m._c !== st) { m._c = st; m.style.setProperty("--c", "#ffd9a8"); }
-    const off = !A ? "Connecting" : st !== "idle" ? "" : im && im.status === "starting" ? "Image maker is starting" : im && im.status === "ready" ? "Image maker is ready" : im && im.status === "stopping" ? "Qwen4 is coming back" : A.model === "ready" ? "" : A.model === "loading" ? "Qwen4 is loading" : A.model === "paused" ? "Qwen4 is paused" : A.model === "error" ? "Qwen4 has an error" : "Qwen4 is off";
+    const off = !A ? "Connecting" : st !== "idle" ? "" : im && im.status === "starting" ? "Image maker is starting" : im && im.status === "ready" ? "Image maker is ready" : im && im.status === "stopping" ? "Qwen4 is coming back" : A.model === "ready" ? (warming(A) ? "Qwen4 warming up" : "") : A.model === "loading" ? "Qwen4 is loading" : A.model === "paused" ? "Qwen4 is paused" : A.model === "error" ? "Qwen4 has an error" : "Qwen4 is off";
     txt(now.children[0], (S.replay ? "Replay: " : "") + (off || (dw(st) && im.job.edit ? "Editing a photo" : dw(st) ? "Drawing a picture" : WORD[st]) + (st === "tool" ? " " + (S.tool ? toolName(S.tool) : "a tool") : "")));
     txt(now.children[1].firstChild, dw(st) ? "" + Math.round(S.pct) : (tl ? S.since : S.tps).toFixed(1)); txt(now.children[1].lastChild, dw(st) ? "%" : tl ? "seconds" : "tokens/s");
     txt(now.children[2], dw(st) ? Math.round(S.since) + " s so far" : st === "stuck" ? "nothing new for a while" : S.who && st !== "idle" ? "for " + (S.who === "You" ? "you" : S.who) + (st !== "tool" && Object.keys(S.hold).length ? ", used " + Object.keys(S.hold).map(toolName).join(" and ") : "") : off ? "" : "ready when you are"); }
@@ -289,17 +598,22 @@ function grip(m) {
   g.ondblclick = () => { wish = 420; keep(); };
   g.onkeydown = e => { const d = {ArrowLeft:40, ArrowRight:-40}[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); wish = clamp(wide() + d, 360, maxW()); keep(); const n = root.querySelector(".grip"); if (n) n.focus(); };
   return g; }
-function build() { const s = real(), was = mon && mon.size === s ? mon.cam() : null; mon = null; wrap.textContent = ""; wrap.className = s; host.className = "b-" + s + (up ? " up" : ""); host.hidden = !s;
+function build() { const s = real(), was = mon && (boot || mon.size === s) ? mon.cam() : null; mon = null; wrap.textContent = ""; wrap.className = s; host.className = "b-" + s + (up ? " up" : ""); host.hidden = !s;
   const slot = s === "home" ? opts.homeSlot : opts.sideSlot; if (slot && host.parentNode !== slot) slot.append(host); if (!s) return;
   mon = mount(s, wrap, s === "panel" ? wide() - 1 : s === "mini" ? 230 : host.clientWidth, s === "mini" ? 230 : host.clientHeight, was); }
 function frame(now) { raf = 0; if (!awake() || !mon) return; const calm = S.state === "idle" && !mon.moving(), gap = S.live && S.live.covered && !api.focused() ? 500 : Math.max(size === "home" ? (calm ? api.homeIdleGap : api.homeBusyGap) : calm ? api.idleGap : api.busyGap, cost / (calm ? api.idleShare : api.busyShare)), a = performance.now(); if (now - last < gap - 1) { raf = 1; requestAnimationFrame(frame); return; } const dt = clamp((now - last) / 1000, 0, .1); last = now;
-  step(dt); mon.draw(dt); slow += dt; if (slow > .2) { slow = 0; mon.top(); } const b = performance.now(); perf.frames++; perf.ms += b - a; cost += (b - a - cost) * .1; raf = 1; setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - (b - now) - 2)); }
+  step(dt);
+  if (boot) {
+    try { advance(boot); mon.draw(dt); }
+    catch (e) { failed(e); build(); mon.draw(0); }
+  } else mon.draw(dt);
+  slow += dt; if (slow > .2) { slow = 0; mon.top(); } const b = performance.now(); perf.frames++; perf.ms += b - a; cost += (b - a - cost) * .1; raf = 1; setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - (b - now) - 2)); }
 async function poll() { clearTimeout(timer); if (!size) return; let wait = 2000;
-  if (!document.hidden) { try { const r = await (await fetch("/api/monitor")).json(); S.live = r; asleep = r.minimized; take(); if (mon && !asleep) mon.rest(); wait = asleep ? 2000 : r.state === "idle" && !(r.images && r.images.job) ? 600 : 300; } catch (e) { S.live = null; } }
+  if (!document.hidden) { try { const r = await (await fetch("/api/monitor")).json(); S.live = r; asleep = r.minimized; take(); if (boot || watchOff) { try { reading(r); } catch (e) { failed(e); } } if (mon && !asleep) mon.rest(); wait = asleep ? 2000 : r.state === "idle" && !(r.images && r.images.job) ? 600 : 300; } catch (e) { S.live = null; } }
   if (awake() && !raf) { raf = 1; requestAnimationFrame(frame); } clearTimeout(timer); timer = setTimeout(poll, wait); }
 function show(v) { if (v === "back") v = onHome ? "home" : side; if (onHome && !v) v = "home"; if (v !== "home" && v !== "full" && !onHome) { side = v; try { localStorage.setItem("brainside", v); } catch (e) {} }
-  size = v; S.replay = null; opts.changed(v); build(); if (v) poll(); else { S.hist = []; clearTimeout(timer); } }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  if (!v && boot) boot.away = true; size = v; S.replay = null; opts.changed(v); build(); if (v) poll(); else { S.hist = []; clearTimeout(timer); } }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); else if (boot) boot.away = true; });
 addEventListener("focus", () => { last = 0; });     // back in the window: full speed again at once
 let rs = 0; addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => { if (size) build(); }, 200); });
 let detail = "full"; try { detail = localStorage.getItem("holedetail") || detail; } catch (e) {}
@@ -310,5 +624,14 @@ const api = window.Brain = {idleShare:.85, busyShare:.85, focused:() => document
   side:() => side,
   setSide(v) { side = v; try { localStorage.setItem("brainside", v); } catch (e) {} if (!onHome && size !== "full") show(v); },
   page(p) { up = p === "chat"; onHome = p === "today"; const want = onHome ? "home" : side; if (size !== want) show(want); else host.classList.toggle("up", up); },   // up: keep the mini one off the message box
-  init(h, o) { host = h; opts = o; root = h.attachShadow({mode:"open"}); root.append(el("style", "", CSS)); wrap = el("div"); wrap.style.height = "100%"; root.append(wrap); }};
+  init(h, o) { host = h; opts = o;
+    if (o.preview) o.preview(t => {
+      boot = newBoot();
+      if (t != null) {
+        boot.start = seconds() - 60; boot.phase = "star"; boot.visible = boot.start;
+        boot.seek = t;
+      }
+      poll();
+    });
+    root = h.attachShadow({mode:"open"}); root.append(el("style", "", CSS)); wrap = el("div"); wrap.style.height = "100%"; root.append(wrap); }};
 })();
