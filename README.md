@@ -6,9 +6,9 @@
 
 <p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
-https://github.com/user-attachments/assets/71ab28b7-5421-4949-bc5d-dcfb99940399
+https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 
-**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
+**Version 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
 **Light:** 8 GB of RAM, 3.5 GB download · **Full:** 16 GB of RAM, 24 GB download
 
 <img src="docs/img/home.png" alt="Home: a black hole with your pages orbiting it, and what needs you today. Made-up data." width="100%">
