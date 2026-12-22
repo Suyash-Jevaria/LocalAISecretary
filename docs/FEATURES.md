@@ -1,6 +1,6 @@
 # Everything Orbitary does
 
-New here? Start with the [README](../README.md) or the [friendly guide](GUIDE.md). Pictures use made-up data.
+New here? Start with the [README](../README.md) or the [friendly guide](GUIDE.md). Pictures use made-up data and sample answers.
 
 ## Autopilot
 
@@ -31,7 +31,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 
 ## Inbox
 
-(Picture: see the [README](../README.md).)
+<img src="img/inbox.png" alt="Inbox page" width="100%">
 
 - Every Autopilot find in one list, newest first, with its buttons: **Add to calendar**, **Add to-do**, a free time to hold, **Copy reply**, or **No**.
 - It shows where each one came from ("Seen in Slack: can you send me the robot arm video?").
@@ -50,7 +50,7 @@ Autopilot is the part that works **without being asked**, and the main reason to
 
 ## Home (Today)
 
-<img src="img/home.jpg" alt="Home page with demo data" width="100%">
+<img src="img/home.png" alt="Home page with demo data" width="100%">
 
 Everything that needs you on one page. The black hole galaxy at the top shows your tools and pages (click a planet to open it). Below it: the one thing that matters most right now with its own buttons, then colored tiles for what needs you, what's left today, deadlines, to-dos and habits. Click a tile to filter. Ask anything from the box at the bottom.
 The status at the top right shows Qwen4's state: **Ready**, **Starting**. Press **Turn on** to restart it from any page.
@@ -156,7 +156,13 @@ Summarize, Explain and Define open as a panel in the app. Ask follow-ups there, 
 
 ## Canvas
 
-Connect it in **Settings → Canvas** (read-only).
+<img src="img/canvas.png" alt="Connecting Canvas in Settings" width="100%">
+
+Connect your school's Canvas in **Settings → Canvas**. Enter your school's address, paste an access token (in Canvas: **Account → Settings → New Access Token**), and press **Save & test**. It's **read-only**: Orbitary can't submit or change anything. The token is encrypted on your PC, and you can disconnect any time.
+
+- **On Home and Track:** unsubmitted assignments for the next 7 days, next to your calendar deadlines.
+- **In Chat:** "What's due this week?", "What's my grade in Biology?", "Any new announcements?", "Summarize the syllabus for History".
+- **In your 9 AM briefing:** what's due soon.
 - What's due in the next days, announcements, grades and syllabus summaries, in Chat and on Today.
 - **Alerts** on Telegram when unsubmitted work is due in about a day or under 3 hours, and for new announcements and grades.
 

@@ -8,7 +8,7 @@
 - Keep it small, and say why in the pull request.
 - Anything that changes Calendar, Gmail or sends a text must stay behind Approve. Run `py -X utf8 tests\safety.py`.
 - After changing setup or engine settings, run `py -X utf8 tests\setup_test.py`. It uses no AI and no internet.
-- `Orbitary.pyw --demo` opens the app with made-up data, which is handy for page changes.
+- `Install.bat --demo` (or `py Orbitary.pyw --demo`) opens the app with made-up data, which is handy for page changes.
 
 One person looks after this for a few hours a week, so replies can take a few days.
 

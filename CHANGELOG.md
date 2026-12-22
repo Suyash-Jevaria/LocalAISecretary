@@ -1,8 +1,11 @@
 # What changed
 
-## 5.0 (one-card edition)
+## 5.0
 
 - **Runs on one NVIDIA card with 6 GB or more.** It picks its settings for your card. If the AI runs out of graphics memory, it asks for less and tries again.
+- **Two graphics cards.** With two NVIDIA cards of 6 GB or more, Full uses both. If they can't load it together, it falls back to one.
+- **One-step install.** `Install.bat` gets everything, Python included, and keeps it inside Orbitary's folder. It also puts Orbitary on your desktop. You only pick the AI model.
+- **Works on new PCs.** The AI engine needs a few Microsoft files that some PCs don't have. Orbitary adds them by itself.
 - **Setup, one question at a time.** Checks your PC, downloads the AI with pause and resume, and connects Google and Telegram without PowerShell.
 - **Smaller download:** about 24 GB instead of 34 GB, or 3.5 GB with the Light model.
 - **A new name.** Orbitary was called Secretary before. Notes for older versions below keep the old name.
@@ -10,7 +13,7 @@
 - **Start with your PC.** Optional, in Setup and Settings.
 - **An opening.** Until the AI is installed, each start flies you through space into the black hole. Click to skip.
 - **A new logo.** A black hole, in the taskbar, notifications and Setup.
-- **Demo mode.** `Orbitary.pyw --demo` opens the whole app with made-up data.
+- **Demo mode.** `Install.bat --demo` opens the whole app with made-up data.
 - **The image maker is no longer part of the install.** Its model was for non-commercial use only and needed two cards.
 
 ## 4.1.1

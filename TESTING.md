@@ -79,6 +79,6 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] A calendar event 1 hour away gets a reminder before it starts.
 - [ ] Between 11 PM and 8 AM, messages wait until 8 AM (except your own reminders).
 
-## 12. Automatic checks (run in PowerShell in OrbitaryApp folder)
+## 12. Automatic checks (run in PowerShell in the Orbitary folder)
 - [ ] `py tests\safety.py`: 11/11 pass. These check that the calendar and email lock holds.
 - [ ] `py tests\smoke.py`: everything passes, and your real conversation is untouched afterwards.

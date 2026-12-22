@@ -1,15 +1,18 @@
-"""Which AI model runs, and with which settings, on a PC with ONE NVIDIA card of 6 GB or more.
+"""Which AI model runs, and with which settings, on a PC with one NVIDIA card of 6 GB or more, or two.
 
 Two choices, both picked in Setup:
   full   Qwen4 35B (2.6-bit). Most of it sits in normal RAM and the graphics card keeps the busiest parts. Needs 16 GB RAM.
   light  Qwen3.5 4B. Small and fits fully on the card. For PCs with less RAM or disk space.
 
-The memory numbers below are estimates, worked out from measurements on a two-card PC. So there's a safety net: when the AI doesn't
-load, or stops twice, step_down() asks for less graphics memory and it's tried again by itself."""
+Two cards share the Full model with the settings measured on the PC it was built on (TWO below). The one-card numbers are worked out
+from those measurements. There's a safety net for both: when the AI doesn't load, or stops twice, step_down() goes from two cards to
+one, then asks for less graphics memory each time, and it's tried again by itself."""
 import csv
 import ctypes
+import importlib.metadata
 import io
 import os
+import shutil
 import subprocess
 
 from . import config
@@ -71,8 +74,17 @@ def gpus():
 
 
 def gpu():
-    """The one card that's used: the biggest."""
+    """The card that's used when it's only one: the biggest."""
     return max(gpus(), key=lambda g: (g["total"], -g["index"]), default=None)
+
+
+def pair():
+    """The two cards that share the Full model, biggest first, or []. One card with lots of memory does better alone."""
+    two = sorted(gpus(), key=lambda g: (-g["total"], g["index"]))[:2]
+    if len(two) < 2 or two[1]["total"] < MODELS["full"]["vram_mib"]:
+        return []
+    alone = two[0]["total"] - WORK_MIB - MARGIN_MIB - MTP_MIB
+    return [] if alone > TWO["cache"] else two
 
 
 def ram_gb():
@@ -126,6 +138,9 @@ ENV = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID",               # same card numbers as n
        "LLAMA_MOE_CACHE_DIRECT_IO": "0"}                # keep the model's experts in RAM instead of re-reading the disk
 LAST_STEP = 4
 WORK_MIB, MARGIN_MIB, MTP_MIB = 3500, 350, 500          # what the full model needs besides its cache, spare room, word guessing
+# Two 6 GB cards, measured: 13 parts of the layers on the first card and 7 on the second. The cache is the total for both.
+TWO = {"ctx": 65536, "ub": 1024, "mtp": True, "cache": 4600, "split": "13,7"}
+NOW = {"ctx": config.CTX}                                # how much the running AI can remember at once
 
 
 def plan(key, card, step=0):
@@ -142,11 +157,18 @@ def plan(key, card, step=0):
 
 def args(vision=False):
     """The full command line for llama-server on this PC."""
-    key, card = chosen(), gpu()
-    p = plan(key, card, int(config.settings().get("engine_step") or 0))
-    if card:
-        ENV["CUDA_VISIBLE_DEVICES"] = str(card["index"])                # only this card, even when there are two
-    config.log("engine:", key, "on", card["name"] if card else "no NVIDIA card", p)
+    add_runtime()
+    key, step = chosen(), int(config.settings().get("engine_step") or 0)
+    both = pair() if key == "full" else []
+    if both and step == 0:
+        cards, p = both, dict(TWO)
+    else:
+        card = gpu()
+        cards, p = [card] if card else [], plan(key, card, min(LAST_STEP, step - 1 if both else step))
+    if cards:
+        ENV["CUDA_VISIBLE_DEVICES"] = ",".join(str(c["index"]) for c in cards)      # only these, in this order
+    NOW["ctx"] = p["ctx"]
+    config.log("engine:", key, "on", " + ".join(c["name"] for c in cards) or "no NVIDIA card", p)
     cores = max(2, (os.cpu_count() or 4) // 2)
     a = ["-m", MODELS[key]["files"][0]["path"], "--host", "127.0.0.1", "--port", str(config.LLAMA_PORT),
          "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-c", str(p["ctx"]), "-np", "3", "-kvu", "-sps", "0.5", "-ctxcp", "8",
@@ -156,8 +178,10 @@ def args(vision=False):
         a += ["--fit", "on", "--fit-target", str(p["target"])]          # llama.cpp works out how much fits
     else:
         # The experts stay in RAM with a cache of the busiest ones on the card. Part 2 of the model is read from disk as needed.
-        a += ["-dev", "CUDA0", "-ngl", "99", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", str(p["cache"]),
+        a += ["-dev", ",".join(f"CUDA{i}" for i in range(max(1, len(cards)))), "-ngl", "99", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", str(p["cache"]),
               "--load-mode", "mmap", "--lazy-mode", "on", "--poll", "100"]
+        if p.get("split"):
+            a += ["-ts", p["split"]]
         if p["mtp"]:
             a += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "2", "--spec-draft-n-ubatch", "128"]
     if vision and vision_ready():
@@ -166,12 +190,29 @@ def args(vision=False):
 
 
 def step_down():
-    """Ask for less graphics memory from now on. False when there's nothing left to give up."""
+    """Two cards become one, then ask for less graphics memory each time. False when there's nothing left to give up."""
     n = int(config.settings().get("engine_step") or 0)
-    if n >= LAST_STEP:
+    if n >= LAST_STEP + (1 if chosen() == "full" and pair() else 0):
         return False
     config.save_setting("engine_step", n + 1)
     return True
+
+
+RUNTIME = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def add_runtime():
+    """llama.cpp needs Microsoft's C++ files. A new PC may not have them, so the ones Install.bat got go beside the engine."""
+    dest, system = os.path.dirname(config.LLAMA_EXE), os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    need = [n for n in RUNTIME if not any(os.path.isfile(os.path.join(d, n)) for d in (system, dest))]
+    if not need:
+        return
+    try:
+        have = {os.path.basename(str(f)).lower(): f.locate() for f in importlib.metadata.files("msvc-runtime") or []}
+        for n in need:
+            shutil.copyfile(have[n], os.path.join(dest, n))
+    except (importlib.metadata.PackageNotFoundError, KeyError, OSError) as e:
+        config.log("engine: Microsoft's C++ files are missing:", type(e).__name__, e)
 
 
 def request_extras(level):

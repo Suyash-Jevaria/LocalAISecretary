@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 
-from . import config
+from . import config, engine
 
 WHO = {"chat": "You", "quick": "Quick", "research": "Research", "screen": "Autopilot", "autopilot": "Autopilot",
        "side": "Side job", "email": "Email", "people": "People", "checkin": "Check-in", "memory": "Memory", "warmup": "Warm-up"}
@@ -317,7 +317,7 @@ def live():
                "job": _pack(req, now) if req else None, "log": [_pack(r, now) for r in _log],
                "day": {k: d[k] for k in ("read", "cached", "wrote", "best", "first", "hours")},
                "top_tool": max(tools, key=tools.get) if tools else "",
-               "ctx": round(100 * _chat["ctx"] / config.CTX), "phone": dict(_phone),
+               "ctx": round(100 * _chat["ctx"] / engine.NOW["ctx"]), "phone": dict(_phone),
                "uses": dict(_uses), "asks": dict(_asks)}
     out.update(hardware())
     return out

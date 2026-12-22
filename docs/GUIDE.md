@@ -14,7 +14,7 @@ Orbitary is an AI helper for Windows. The AI runs on your own PC. It watches for
 
 ### 1. Open it
 
-You need a Windows 10 or 11 PC with one NVIDIA graphics card (6 GB or more). Follow **Install** in the [README](../README.md#install). The Setup page downloads the AI for you: 24 GB for Full, 3.5 GB for Light. After that, double-click `Orbitary.pyw`.
+You need a Windows 10 or 11 PC with an NVIDIA graphics card (6 GB or more). Follow **Install** in the [README](../README.md#install): unzip the download and double-click **Install.bat**. It gets everything the app needs and puts **Orbitary** on your desktop. Then Setup downloads the AI for you: 24 GB for Full, 3.5 GB for Light. With two 6 GB cards, Full uses both.
 
 Give it a moment. The chip at the top right of the **Today** page says **Loading**, **Warming up** or **Ready**.
 

@@ -57,7 +57,7 @@ def pc():
     drv = int(re.match(r"\d+", card["driver"]).group()) if card and re.match(r"\d+", card["driver"]) else 0
     checks = [
         {"name": "Graphics card", "ok": bool(card and card["total"] >= 5500),
-         "text": f"{card['name']}, {round(card['total'] / 1024)} GB" if card else "No NVIDIA card found. Orbitary needs one with 6 GB or more."},
+         "text": " + ".join(f"{c['name']}, {round(c['total'] / 1024)} GB" for c in (engine.pair() or [card])) if card else "No NVIDIA card found. Orbitary needs one with 6 GB or more."},
         {"name": "NVIDIA driver", "ok": drv >= MIN_DRIVER,
          "text": f"Version {card['driver']}" + ("" if drv >= MIN_DRIVER else f". Update it: {MIN_DRIVER} or newer is needed.") if card else "Not found"},
         {"name": "Memory (RAM)", "ok": ram >= engine.MODELS["light"]["ram_gb"],

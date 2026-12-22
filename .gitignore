@@ -9,6 +9,7 @@ config.json
 
 # ---- big local files (model and llama.cpp, ~37 GB) ----
 ai/
+runtime/
 
 # ---- generated ----
 __pycache__/

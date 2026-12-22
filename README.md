@@ -1,75 +1,95 @@
 <p align="center"><img src="docs/img/logo.png" alt="Orbitary logo: a black hole with a ring of gold light" width="128"></p>
 
-<h1 align="center">Never lose a plan in your messages</h1>
+<h1 align="center">Your own AI personal assistant, on your own PC</h1>
 
-<p align="center">Orbitary is a free AI assistant for Windows. It notices plans on your screen and offers to handle them.<br>It runs on your own PC, and <b>nothing happens until you click</b>.</p>
+<p align="center">Orbitary runs your day with you: calendar, email, classes, people, research, reminders and to-dos in one app.<br>It's <b>free</b>, <b>open source</b>, and the AI runs on <b>your</b> graphics card. No AI account, no subscription.<br>It notices things for you, and <b>asks before it changes anything</b>.</p>
 
-<p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#try-it-first">Try it first</a> · <a href="docs/FEATURES.md">All features</a> · <a href="docs/GUIDE.md">Guide</a></p>
+<p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
 https://github.com/user-attachments/assets/143c8c6d-5216-4552-afe0-044ca41709a1
 
-1. **It notices.** A friend asks if you're free Thursday.
-2. **It offers.** Three times you're free, and a reply to copy.
-3. **You decide.** One click puts it on your calendar.
+**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0
 
-**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more · no AI account or subscription
+<img src="docs/img/home.png" alt="Home: a black hole with your pages orbiting it, and what needs you today. Made-up data." width="100%">
 
-## What it does
+## What a day with it looks like
 
-<img src="docs/img/autopilot.png" alt="Orbitary finds three free times for a friend who asked to meet. Made-up data." width="100%">
+- **Morning:** a 9 AM briefing with your events, deadlines, to-dos and the weather.
+- **A friend writes "free this week after 3?"** It finds three times that fit your calendar and habits, and writes the reply. One click books it.
+- **A professor emails about tomorrow.** It flags the email as urgent and pings you, on your phone too.
+- **An assignment is due on Canvas.** It reminds you before it's late, and shows it with your other deadlines.
+- **You meet someone at an event.** Tell it once. It remembers who they are and when to follow up.
+- **You're stuck on a question.** Drag a box around it and get the answer with the steps.
+- **You need sources.** It searches the web and writes a brief with APA references while you keep working.
+- **Evening:** a 9 PM wrap-up of what's left and what's tomorrow.
+
+## Everything it does
 
 | | |
 |---|---|
-| **Autopilot** | Spots meeting requests, events, deadlines, promises and new people |
-| **Chat** | Answers from your calendar, email, files, notes and the web |
-| **Email** | Sorts Gmail, flags what's urgent, drafts replies. Nothing is sent until you press Approve |
-| **People** | Remembers who you met, follow-ups and birthdays |
-| **Research** | Writes briefs with sources and APA references |
-| **Study tools** | Canvas due dates, and step-by-step explanations of what's on your screen |
-| **Phone** | Chat and approve through Telegram |
+| **Autopilot** | Reads the window you're using and spots meeting requests, events, deadlines, promises and new people. Each one becomes a card you can say yes or no to |
+| **Home** | Everything that needs you on one page: what's urgent, what's next, deadlines and to-dos |
+| **Chat** | Ask anything. It answers from your calendar, email, Canvas, files, notes, people, old chats and the web |
+| **Calendar** | Finds free times, understands time zones, and adds events after you approve |
+| **Email** | Sorts Gmail, flags what's urgent, drafts replies in your writing style, sums up your day, and finds promos to clear out |
+| **Canvas** | Due dates, grades, announcements and syllabus summaries, with alerts before work is late |
+| **People** | Who you met, where, what you talked about, birthdays and follow-ups. Reads business cards too |
+| **Meeting prep** | Who's coming, your recent emails with them, when to leave, and a Join button |
+| **Research** | Briefs with sources and APA references, saved as Markdown and PDF |
+| **Screen Solve** | Drag a box around any question on your screen for the answer and the steps |
+| **Track** | Time at your computer, a deadline radar, and subscriptions with a reminder before they renew |
+| **Habits** | Learns when you study, meet and work out, and only uses the habits you keep |
+| **Reminders** | To-dos, events, a morning briefing, an evening wrap-up, and quiet hours at night |
+| **Library and memory** | Answers from your PDFs, Word files and notes, and remembers what you tell it |
+| **Shortcuts in any app** | Highlight text to summarize, explain, define or research it, make an event, or draft a reply. Hold **Alt+`** for the shortcut wheel |
+| **Your phone** | Chat, get alerts and approve things through Telegram. Send texts through Phone Link after you approve |
 
-[See everything, with pictures](docs/FEATURES.md)
+[See it all with pictures](docs/FEATURES.md)
 
-## Try it first
+<img src="docs/img/autopilot.png" alt="Orbitary finds three free times for a friend who asked to meet. Made-up data." width="100%">
 
-The first time you open it, you try the main idea right away with made-up messages: a friend asks to meet, and you pick a time. Then it checks your PC and offers the AI download. While that runs, or if you skip it for now, you can try email, people and chat.
+## Canvas for students
 
-To look around the whole app with made-up data, run `py Orbitary.pyw --demo`.
+Connect your school's Canvas in **Settings → Canvas** with your school's address and an access token.
+
+- **See it with everything else:** assignments show up on Home and in the deadline radar, next to your calendar.
+- **Ask about it:** "What's due this week?", "What's my grade in Biology?", "What does the syllabus say about late work?"
+- **Get warned:** Telegram alerts when unsubmitted work is due in about a day, and again under 3 hours. New grades and announcements too.
+- **Read-only:** Orbitary can't submit or change anything in Canvas. Your token is encrypted on your PC.
+
+<img src="docs/img/chat.png" alt="Asking what's due this week. The answer comes from Canvas and the calendar. Sample answer with made-up data." width="100%">
 
 ## Install
 
-**You need:** Windows 10 or 11, one NVIDIA card with 6 GB or more, a driver from 2024 or later, and [Python 3.12+](https://www.python.org/downloads/).
+One download, then pick your AI model. You don't need to install Python or an AI engine yourself.
 
-### Will it run on my PC?
+1. **[Download Orbitary](../../archive/refs/heads/main.zip)** and unzip it: right-click the file and choose **Extract All**.
+2. Double-click **`Install.bat`**. It gets everything the app needs, puts **Orbitary** on your desktop and opens it. If Windows shows a blue warning, press **More info**, then **Run anyway**. It appears because the file is new and unsigned.
+3. **Pick a model and press Download.** The AI engine comes with it. You can try the app with made-up data while you wait, and pause or carry on later.
 
-- **One NVIDIA card with 6 GB or more:** it should. With 16 GB of RAM, pick **Full**. With 8 GB, pick **Light**, which makes more mistakes.
-- **Two NVIDIA cards:** it should, but it uses only the one with more memory.
-- **RTX 50 series:** probably, but it's not tested yet.
-- **Not supported:** NVIDIA cards with 4 GB, AMD or Intel graphics, Mac and Linux.
-
-"Should" means it's built for that PC but still needs testing. Setup checks your PC before you download anything big.
-
-### Steps
-
-1. Download this project (**Code → Download ZIP**) and unzip it.
-2. Double-click **`Install.bat`**. It adds two small Python packages and opens Orbitary.
-3. Follow the screens. Pick a model and it downloads while you try things. You can pause and carry on later.
-
-| Model | Download | RAM | Best for |
+| Model | Download, engine included | RAM | Best for |
 |---|---|---|---|
 | **Full:** Qwen4 35B, 2.6-bit | 24 GB | 16 GB | Best answers. What the app was built with |
 | **Light:** Qwen3.5 4B | 3.5 GB | 8 GB | Smaller PCs. Makes more mistakes |
 
-Google, Telegram and Canvas are optional. Setup walks you through each one, or you can skip them. After that, open Orbitary with `Orbitary.pyw`, or turn on **Settings → Start with my PC**.
+Google, Telegram and Canvas are optional. Setup walks you through Google and Telegram, and Canvas is in Settings.
 
-> **This is a beta.** The app was built on a PC with two 6 GB cards. The one-card settings are worked out from those measurements and haven't been tested with a real model yet. If yours struggles, please [open an issue](../../issues) with your card and RAM.
+### Will it run on my PC?
+
+- **One NVIDIA card with 6 GB or more:** yes. It picks its settings for your card, and asks for less memory by itself if something doesn't fit.
+- **Two NVIDIA cards with 6 GB or more each:** yes. Full uses both together, which is the setup it was built on. If they can't load it together, it falls back to one. A card with 10 GB or more has enough room alone, so it's used by itself.
+- **Not supported:** NVIDIA cards under 6 GB, AMD or Intel graphics, Mac and Linux.
+
+You also need Windows 10 or 11 and an NVIDIA driver from 2024 or later. Setup checks your PC before you download anything big.
+
+**Just looking?** Run `Install.bat --demo` to open the whole app with made-up data. It needs no graphics card, accounts or AI download.
 
 ## How it works
 
 ```mermaid
 flowchart LR
   S[Your screen] -->|text only| A[Autopilot]
-  G[Calendar and Gmail] -->|read| Q
+  G[Calendar, Gmail and Canvas] -->|read| Q
   A --> Q[Qwen on your PC]
   C[Chat or Telegram] --> Q
   Q -->|can only prepare a change| P{You press Approve}
@@ -78,24 +98,24 @@ flowchart LR
 ```
 
 - **A 35B model on a 6 GB card:** Qwen4 is a mixture-of-experts model, so only a few parts work on each word. The parts live in normal RAM, and the graphics card keeps a cache of the busiest ones.
-- **The Approve lock is in the code, not the AI's instructions.** Every request that would change Google is refused unless it runs right after your click. See `app/google.py` and `tests/safety.py`.
-- **Few moving parts:** Python's standard library, SQLite, plain HTML, and llama.cpp. Two Python packages.
+- **The Approve lock is in the code, not the AI's instructions.** Your calendar can't change and no email or text can go out unless it runs right after your click. The one thing it can do alone is save a reply as a draft. See `app/google.py` and `tests/safety.py`.
+- **Few moving parts:** Python, SQLite, plain HTML and llama.cpp.
 
 ## Privacy
 
 - Your chats, notes, people and email summaries stay in `data\` on your PC. Keys are encrypted for your Windows account.
-- Nothing is sent to an AI service. Google and Telegram see only what you connect, and web research visits the sites it reads.
-- Autopilot skips password, banking, sign-in and private windows. Pause it or turn it off any time.
+- Nothing is sent to an AI service. Google, Canvas and Telegram see only what you connect, and web research visits the sites it reads.
+- Autopilot keeps no screenshots, and skips password, banking, sign-in and private windows. Pause it or turn it off any time.
 
 ## Good to know
 
-- Windows and NVIDIA only for now.
 - Google asks you to make your own free key, which takes about 10 minutes. While that key is in "Testing", Google signs you out every 7 days.
 - AI makes mistakes. Read a card before you approve it.
-- One person maintains this in their spare time, so replies can take a few days. See [CONTRIBUTING](CONTRIBUTING.md).
+- To remove Orbitary, turn off **Start with my PC** if you use it, then delete its folder and the desktop shortcut.
+- One person maintains this in their spare time, so replies can take a few days. Found a problem or have an idea? [Open an issue](../../issues) or see [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License and credits
 
 Orbitary is open source under [GPL-3.0](LICENSE). Copyright 2026 Suyash-Jevaria. You can use it, change it and share it. If you share a copy or your own version, it must stay under GPL-3.0, include the source code and keep the copyright notice.
 
-Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models ([Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) and [Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) versions, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf).
+Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models ([Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) and [Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) versions, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview), [pypdf](https://github.com/py-pdf/pypdf) and [python-build-standalone](https://github.com/astral-sh/python-build-standalone).
