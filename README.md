@@ -1,14 +1,15 @@
 <p align="center"><img src="docs/img/logo.png" alt="Orbitary logo: a black hole with a ring of gold light" width="128"></p>
 
-<h1 align="center">Your own AI personal assistant, on your own PC</h1>
+<h1 align="center">Give your local AI a job</h1>
 
-<p align="center">Orbitary runs your day with you: calendar, email, classes, people, research, reminders and to-dos in one app.<br>It's <b>free</b>, <b>open source</b>, and the AI runs on <b>your</b> graphics card. No AI account, no subscription.<br>It notices things for you, and <b>asks before it changes anything</b>.</p>
+<p align="center"><b>Orbitary is an open source framework that turns a local AI model into your personal assistant.</b><br>It handles your calendar, email, classes, people, research, reminders and to-dos, all from your own graphics card.<br>No AI account, no subscription. It notices things for you, and <b>asks before it changes your calendar or sends anything</b>.</p>
 
 <p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
-https://github.com/user-attachments/assets/143c8c6d-5216-4552-afe0-044ca41709a1
+https://github.com/user-attachments/assets/71ab28b7-5421-4949-bc5d-dcfb99940399
 
-**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0
+**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
+**Light:** 8 GB of RAM, 3.5 GB download · **Full:** 16 GB of RAM, 24 GB download
 
 <img src="docs/img/home.png" alt="Home: a black hole with your pages orbiting it, and what needs you today. Made-up data." width="100%">
 
@@ -46,7 +47,17 @@ https://github.com/user-attachments/assets/143c8c6d-5216-4552-afe0-044ca41709a1
 
 [See it all with pictures](docs/FEATURES.md)
 
-<img src="docs/img/autopilot.png" alt="Orbitary finds three free times for a friend who asked to meet. Made-up data." width="100%">
+<img src="docs/img/autopilot.png" alt="One click puts a meeting on the calendar. Made-up data." width="100%">
+
+## A framework for your own local assistant
+
+A local AI model can answer questions. On its own, it doesn't know your calendar, notice a plan in your messages, or remember who you met last week.
+
+Orbitary is the part that makes that work. It runs on your PC and gives the model memory, tools and rules: your calendar, email, Canvas, files, people and research, plus a lock that stops it changing your calendar or sending anything until you approve.
+
+**The model plugs in.** Choose **Full** or **Light** in Setup and switch whenever you like. Your chats, people and connections stay. If you write code, you can add another GGUF model in `app/engine.py`.
+
+**You bring the PC. Orbitary turns the model into an assistant.**
 
 ## Canvas for students
 
