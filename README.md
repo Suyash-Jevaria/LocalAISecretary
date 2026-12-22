@@ -2,7 +2,7 @@
 
 <h1 align="center">Give your local AI a job</h1>
 
-<p align="center"><b>Orbitary is an open source framework that turns a local AI model into your personal assistant.</b><br>It handles your calendar, email, classes, people, research, reminders and to-dos, all from your own graphics card.<br>No AI account, no subscription. It notices things for you, and <b>asks before it changes your calendar or sends anything</b>.</p>
+<p align="center"><b>Orbitary is an open source agent harness that turns a local AI model into your personal assistant.</b><br>It handles your calendar, email, classes, people, research, reminders and to-dos, all from your own graphics card.<br>No AI account, no subscription. It notices things for you, and <b>asks before it changes your calendar or sends anything</b>.</p>
 
 <p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
@@ -49,15 +49,20 @@ https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 
 <img src="docs/img/autopilot.png" alt="One click puts a meeting on the calendar. Made-up data." width="100%">
 
-## A framework for your own local assistant
+## An agent harness for your local AI
 
 A local AI model can answer questions. On its own, it doesn't know your calendar, notice a plan in your messages, or remember who you met last week.
 
-Orbitary is the part that makes that work. It runs on your PC and gives the model memory, tools and rules: your calendar, email, Canvas, files, people and research, plus a lock that stops it changing your calendar or sending anything until you approve.
+An agent harness is the software around the model that lets it get things done. Orbitary runs on your PC and gives your model:
+
+- **Tools:** 11 of them, including your calendar, Gmail, Canvas, web search, research and texting. It picks a tool, reads the result and keeps going until it has an answer.
+- **Memory:** your notes, people, files and every past chat.
+- **Eyes and ears:** Autopilot spots things on your screen, and Telegram reaches you on your phone.
+- **Limits:** a lock in the code stops it changing your calendar or sending anything until you approve.
 
 **The model plugs in.** Choose **Full** or **Light** in Setup and switch whenever you like. Your chats, people and connections stay. If you write code, you can add another GGUF model in `app/engine.py`.
 
-**You bring the PC. Orbitary turns the model into an assistant.**
+**You bring the PC. Orbitary gives the model a job.**
 
 ## Canvas for students
 
