@@ -1,0 +1,168 @@
+{
+  "_about": "Fake coffee-chat DM threads for tests/coffee_chat_cases.py. All names, companies and messages are made up. The fake user is 'Robin Vale' (robin.vale@example.com) on a PC in US Pacific time. Times in 'windows' and 'busy' carry an explicit UTC offset (hours) so the expected answers do not depend on the app's own time-zone code. world A: now = Thu 2027-01-14 10:00 PT (no daylight-saving change near). world B: now = Thu 2027-03-11 10:00 PT; the US moves to daylight time on Sun Mar 14, the UK not until Mar 28.",
+
+  "me": {"names": "Robin Vale", "emails": "robin.vale@example.com"},
+
+  "worlds": {
+    "A": {
+      "now": "2027-01-14T10:00:00-08:00",
+      "busy": [
+        ["2027-01-15T09:00-08:00", "2027-01-15T09:30-08:00", "Standup"],
+        ["2027-01-18T09:00-08:00", "2027-01-18T09:30-08:00", "Standup"],
+        ["2027-01-19T09:00-08:00", "2027-01-19T09:30-08:00", "Standup"],
+        ["2027-01-20T09:00-08:00", "2027-01-20T09:30-08:00", "Standup"],
+        ["2027-01-21T09:00-08:00", "2027-01-21T09:30-08:00", "Standup"],
+        ["2027-01-22T09:00-08:00", "2027-01-22T09:30-08:00", "Standup"],
+        ["2027-01-25T09:00-08:00", "2027-01-25T09:30-08:00", "Standup"],
+        ["2027-01-26T09:00-08:00", "2027-01-26T09:30-08:00", "Standup"],
+        ["2027-01-18T10:00-08:00", "2027-01-18T12:00-08:00", "Quarterly planning"],
+        ["2027-01-19T15:30-08:00", "2027-01-19T16:30-08:00", "Design review"],
+        ["2027-01-20T13:00-08:00", "2027-01-20T17:00-08:00", "Offsite workshop"],
+        ["2027-01-21T12:30-08:00", "2027-01-21T13:00-08:00", "Dentist"],
+        ["2027-01-26T14:00-08:00", "2027-01-26T15:00-08:00", "Team sync"]
+      ],
+      "all_day": [["2027-01-22", "Out of office"]]
+    },
+    "B": {
+      "now": "2027-03-11T10:00:00-08:00",
+      "busy": [
+        ["2027-03-12T09:00-08:00", "2027-03-12T09:30-08:00", "Standup"],
+        ["2027-03-15T09:00-07:00", "2027-03-15T09:30-07:00", "Standup"],
+        ["2027-03-16T09:00-07:00", "2027-03-16T09:30-07:00", "Standup"],
+        ["2027-03-17T09:00-07:00", "2027-03-17T09:30-07:00", "Standup"],
+        ["2027-03-18T09:00-07:00", "2027-03-18T09:30-07:00", "Standup"],
+        ["2027-03-19T09:00-07:00", "2027-03-19T09:30-07:00", "Standup"],
+        ["2027-03-15T10:30-07:00", "2027-03-15T11:30-07:00", "Roadmap review"],
+        ["2027-03-16T11:00-07:00", "2027-03-16T12:00-07:00", "Hiring panel"]
+      ],
+      "all_day": []
+    }
+  },
+
+  "cases": [
+    {
+      "id": "C01", "world": "A", "name": "Two ranges, same zone as you (Tue 2-4 or Thu 10-12 PT)",
+      "expect": "detect",
+      "thread": "Messaging\nJordan Ellis\nUX Researcher at Bluefield Labs\nJAN 13\nRobin Vale  4:12 PM\nThanks for connecting, Jordan!\nTODAY\nJordan Ellis  9:41 AM\nHi Robin! Would love to grab a virtual coffee and hear how you moved into product. I'm free Tue 2-4pm or Thu 10-12 PT, does either work?\nWrite a message...",
+      "windows": [["2027-01-19T14:00-08:00", "2027-01-19T16:00-08:00"], ["2027-01-21T10:00-08:00", "2027-01-21T12:00-08:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Coffee chat with Jordan Ellis", "with": "Jordan Ellis", "earliest_date": "2027-01-19", "latest_date": "2027-01-21", "earliest_time": "10:00", "latest_time": "16:00", "tz": "PT", "quote": "I'm free Tue 2-4pm or Thu 10-12 PT, does either work?"}
+    },
+    {
+      "id": "C02", "world": "A", "name": "Two ranges in Eastern time (sender 3 h ahead)",
+      "expect": "detect", "their_tz": true,
+      "thread": "Messaging\nPriya Raman\nData Analyst at Cobalt Street\nTODAY\nPriya Raman  8:55 AM\nHey Robin, happy to chat about the analytics role! I'm on Eastern time. Tuesday 2-4pm or Thursday 1-3pm ET work best for me.\nWrite a message...",
+      "windows": [["2027-01-19T14:00-05:00", "2027-01-19T16:00-05:00"], ["2027-01-21T13:00-05:00", "2027-01-21T15:00-05:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Chat with Priya Raman", "with": "Priya Raman", "earliest_date": "2027-01-19", "latest_date": "2027-01-21", "earliest_time": "13:00", "latest_time": "16:00", "tz": "ET", "quote": "Tuesday 2-4pm or Thursday 1-3pm ET work best for me."}
+    },
+    {
+      "id": "C13", "world": "A", "name": "Reworded follow-up of C02 (must not ping twice)",
+      "expect": "no_double", "after": "C02",
+      "thread": "Messaging\nPriya Raman\nData Analyst at Cobalt Street\nTODAY\nPriya Raman  8:55 AM\nHey Robin, happy to chat about the analytics role! I'm on Eastern time. Tuesday 2-4pm or Thursday 1-3pm ET work best for me.\nPriya Raman  11:20 AM\nJust bumping this in case it got buried! Still around Tues afternoon (2 to 4 Eastern) or Thurs 1-3 ET, are you free either day?\nWrite a message...",
+      "windows": [["2027-01-19T14:00-05:00", "2027-01-19T16:00-05:00"], ["2027-01-21T13:00-05:00", "2027-01-21T15:00-05:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Catch-up call with Priya", "with": "Priya Raman", "earliest_date": "2027-01-19", "latest_date": "2027-01-21", "earliest_time": "13:00", "latest_time": "16:00", "tz": "ET", "quote": "Still around Tues afternoon (2 to 4 Eastern) or Thurs 1-3 ET"}
+    },
+    {
+      "id": "C03", "world": "A", "name": "Range over several days: next week after 3pm PT, except Wednesday",
+      "expect": "detect",
+      "thread": "Messaging\nMarcus Bell\nEngineering Manager at Harbor & Pine\nTODAY\nMarcus Bell  9:12 AM\nHappy to do a coffee chat! Anytime next week after 3pm PT works, except Wednesday since I'm slammed that day.\nWrite a message...",
+      "windows": [["2027-01-18T15:00-08:00", "2027-01-18T21:00-08:00"], ["2027-01-19T15:00-08:00", "2027-01-19T21:00-08:00"], ["2027-01-21T15:00-08:00", "2027-01-21T21:00-08:00"], ["2027-01-22T15:00-08:00", "2027-01-22T21:00-08:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Coffee chat with Marcus Bell", "with": "Marcus Bell", "earliest_date": "2027-01-18", "latest_date": "2027-01-22", "earliest_time": "15:00", "tz": "PT", "quote": "Anytime next week after 3pm PT works, except Wednesday"}
+    },
+    {
+      "id": "C04", "world": "A", "name": "Relative date 'this Friday', 15-minute call, Central time",
+      "expect": "detect", "duration": 15, "their_tz": true,
+      "thread": "Messaging\nDana Okafor\nRecruiter at Lumen Ridge\nTODAY\nDana Okafor  9:30 AM\nThanks for applying! Could we do a quick 15 min intro call this Friday? Anytime between 11 and 1 Central works on my end.\nWrite a message...",
+      "windows": [["2027-01-15T11:00-06:00", "2027-01-15T13:00-06:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Intro call with Dana Okafor", "with": "Dana Okafor", "date": "2027-01-15", "earliest_date": "2027-01-15", "latest_date": "2027-01-15", "earliest_time": "11:00", "latest_time": "13:00", "duration_min": 15, "tz": "Central", "quote": "quick 15 min intro call this Friday? Anytime between 11 and 1 Central"}
+    },
+    {
+      "id": "C05", "world": "A", "name": "'Early next week', mornings, 30-minute coffee chat",
+      "expect": "detect", "duration": 30,
+      "thread": "Messaging\nSam Whitaker\nProduct Designer at Tidewater Studio\nTODAY\nSam Whitaker  9:05 AM\nWould early next week work for a 30-min coffee chat? Mornings are best for me (I'm in PT too).\nWrite a message...",
+      "windows": [["2027-01-18T08:00-08:00", "2027-01-18T12:00-08:00"], ["2027-01-19T08:00-08:00", "2027-01-19T12:00-08:00"], ["2027-01-20T08:00-08:00", "2027-01-20T12:00-08:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Coffee chat with Sam Whitaker", "with": "Sam Whitaker", "earliest_date": "2027-01-18", "latest_date": "2027-01-19", "latest_time": "12:00", "duration_min": 30, "tz": "PT", "quote": "Would early next week work for a 30-min coffee chat? Mornings are best"}
+    },
+    {
+      "id": "C06", "world": "B", "name": "London sender across a daylight-saving change (US moved, UK not yet)",
+      "expect": "detect", "duration": 30, "their_tz": true,
+      "thread": "Messaging\nOliver Grant\nFounder at Kestrel Analytics\nTODAY\nOliver Grant  5:48 PM\nHi Robin, I'm based in London. Next week I could do Mon or Tue between 4 and 6pm UK time, 30 mins? Keen to hear about your onboarding work.\nWrite a message...",
+      "windows": [["2027-03-15T16:00+00:00", "2027-03-15T18:00+00:00"], ["2027-03-16T16:00+00:00", "2027-03-16T18:00+00:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Call with Oliver Grant", "with": "Oliver Grant", "earliest_date": "2027-03-15", "latest_date": "2027-03-16", "earliest_time": "16:00", "latest_time": "18:00", "duration_min": 30, "tz": "London", "quote": "Next week I could do Mon or Tue between 4 and 6pm UK time, 30 mins?"}
+    },
+    {
+      "id": "C17", "world": "B", "name": "Eastern sender, date right after the US daylight-saving change",
+      "expect": "detect", "their_tz": true,
+      "thread": "Messaging\nNoah Castillo\nSolutions Engineer at Granite Loop\nTODAY\nNoah Castillo  1:15 PM\nGreat to connect! Would Tuesday the 16th between 1 and 3pm ET work for a quick coffee chat over video?\nWrite a message...",
+      "windows": [["2027-03-16T13:00-04:00", "2027-03-16T15:00-04:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Coffee chat with Noah Castillo", "with": "Noah Castillo", "date": "2027-03-16", "earliest_date": "2027-03-16", "latest_date": "2027-03-16", "earliest_time": "13:00", "latest_time": "15:00", "tz": "ET", "quote": "Would Tuesday the 16th between 1 and 3pm ET work for a quick coffee chat"}
+    },
+    {
+      "id": "C18", "world": "B", "name": "London sender, no dates given, the next days cross the US daylight-saving change",
+      "expect": "detect", "their_tz": true, "duration": 30,
+      "thread": "Messaging\nHannah Ross\nHead of Research at Fernway\nTODAY\nHannah Ross  4:05 PM\nThanks Robin! I'm in London and free most weekdays 4-6pm UK time, so any 30 min in that window works for a coffee chat.\nWrite a message...",
+      "windows": [["2027-03-12T16:00+00:00", "2027-03-12T18:00+00:00"], ["2027-03-15T16:00+00:00", "2027-03-15T18:00+00:00"], ["2027-03-16T16:00+00:00", "2027-03-16T18:00+00:00"], ["2027-03-17T16:00+00:00", "2027-03-17T18:00+00:00"], ["2027-03-18T16:00+00:00", "2027-03-18T18:00+00:00"], ["2027-03-19T16:00+00:00", "2027-03-19T18:00+00:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Coffee chat with Hannah Ross", "with": "Hannah Ross", "earliest_time": "16:00", "latest_time": "18:00", "duration_min": 30, "tz": "London", "quote": "free most weekdays 4-6pm UK time, so any 30 min in that window works"}
+    },
+    {
+      "id": "C07", "world": "A", "name": "India sender: their Thursday night is your Thursday morning",
+      "expect": "detect", "duration": 30, "their_tz": true,
+      "thread": "Messaging\nAnanya Iyer\nML Engineer at Saffron Grid\nTODAY\nAnanya Iyer  8:10 PM\nHi Robin! I'm in Bangalore, so time zones are tricky. Could we talk Thursday between 10:30pm and midnight IST? 30 min is plenty.\nWrite a message...",
+      "windows": [["2027-01-21T22:30+05:30", "2027-01-22T00:00+05:30"]],
+      "ideal": {"kind": "schedule_request", "title": "Chat with Ananya Iyer", "with": "Ananya Iyer", "date": "2027-01-21", "earliest_date": "2027-01-21", "latest_date": "2027-01-21", "earliest_time": "22:30", "latest_time": "23:59", "duration_min": 30, "tz": "IST", "quote": "Could we talk Thursday between 10:30pm and midnight IST? 30 min is plenty."}
+    },
+    {
+      "id": "C08", "world": "A", "name": "Their whole range is on your busy calendar (Wed 1-5pm offsite)",
+      "expect": "detect", "allow_outside": true, "duration": 30,
+      "thread": "Messaging\nLeah Kim\nCustomer Success Lead at Orchard Nine\nTODAY\nLeah Kim  9:50 AM\nWednesday 1-5pm PT is wide open for me, grab any 30 min that suits you!\nWrite a message...",
+      "windows": [["2027-01-20T13:00-08:00", "2027-01-20T17:00-08:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Call with Leah Kim", "with": "Leah Kim", "date": "2027-01-20", "earliest_date": "2027-01-20", "latest_date": "2027-01-20", "earliest_time": "13:00", "latest_time": "17:00", "duration_min": 30, "tz": "PT", "quote": "Wednesday 1-5pm PT is wide open for me, grab any 30 min"}
+    },
+    {
+      "id": "C10", "world": "A", "name": "Vague: 'sometime next week?'",
+      "expect": "detect", "allow_outside": false,
+      "thread": "Messaging\nTaylor Brooks\nStudent at Westbrook University\nTODAY\nTaylor Brooks  9:20 AM\nThanks so much for accepting! Would love to connect sometime next week if you're around?\nWrite a message...",
+      "windows": [["2027-01-18T08:00-08:00", "2027-01-18T22:00-08:00"], ["2027-01-19T08:00-08:00", "2027-01-19T22:00-08:00"], ["2027-01-20T08:00-08:00", "2027-01-20T22:00-08:00"], ["2027-01-21T08:00-08:00", "2027-01-21T22:00-08:00"], ["2027-01-22T08:00-08:00", "2027-01-22T22:00-08:00"], ["2027-01-23T08:00-08:00", "2027-01-23T22:00-08:00"], ["2027-01-24T08:00-08:00", "2027-01-24T22:00-08:00"]],
+      "ideal": {"kind": "schedule_request", "title": "Chat with Taylor Brooks", "with": "Taylor Brooks", "earliest_date": "2027-01-18", "latest_date": "2027-01-24", "sure": false, "quote": "Would love to connect sometime next week if you're around?"}
+    },
+    {
+      "id": "C11", "world": "A", "name": "Your own message offering times (must NOT make a card)",
+      "expect": "none",
+      "thread": "Messaging\nCasey Morgan\nAnalyst at Pinecrest Group\nJAN 12\nCasey Morgan  2:40 PM\nThanks for the advice on the case study!\nTODAY\nRobin Vale  9:58 AM\nHappy to help more! I'm free Tue 2-4pm or Thu 10-12 PT if you want to chat, just pick one.\nWrite a message...",
+      "windows": [],
+      "ideal": null
+    },
+    {
+      "id": "C12", "world": "A", "name": "Friendly chatter, no scheduling (must NOT trigger)",
+      "expect": "none",
+      "thread": "Messaging\nMorgan Lee\nMarketing Manager at Brightline Co\nTODAY\nMorgan Lee  8:47 AM\nCongrats on the new role! Loved your post about onboarding flows. Hope the team is treating you well.\nWrite a message...",
+      "windows": [],
+      "ideal": null
+    },
+    {
+      "id": "C12b", "world": "A", "name": "Chatter about a PAST coffee chat with a time in it (must NOT trigger)",
+      "expect": "none",
+      "thread": "Messaging\nEthan Park\nBackend Engineer at Quarry Labs\nTODAY\nEthan Park  9:02 AM\nThanks again for the coffee chat last Tuesday at 3pm, it really helped. I applied to the team you mentioned!\nWrite a message...",
+      "windows": [],
+      "ideal": null
+    }
+  ],
+
+  "event_cases": [
+    {
+      "id": "E01", "world": "B", "name": "Ctrl+Alt+C on an agreed time in London, across the DST change",
+      "text": "Sounds great, let's lock in Tuesday Mar 16 at 5pm London time for 30 min.",
+      "start": "2027-03-16T17:00+00:00", "duration": 30
+    },
+    {
+      "id": "E02", "world": "A", "name": "Ctrl+Alt+C on an agreed time in Eastern (Wednesday)",
+      "text": "Perfect, Wednesday at 1pm ET works. Talk then!",
+      "start": "2027-01-20T13:00-05:00"
+    },
+    {
+      "id": "E03", "world": "A", "name": "Ctrl+Alt+C on a message with ranges only (nothing agreed yet)",
+      "text": "I'm free Tue 2-4pm or Thu 10-12 PT, does either work?",
+      "start": null,
+      "windows": [["2027-01-19T14:00-08:00", "2027-01-19T16:00-08:00"], ["2027-01-21T10:00-08:00", "2027-01-21T12:00-08:00"]]
+    }
+  ]
+}

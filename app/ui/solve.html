@@ -1,0 +1,159 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Screen Solve</title><style>/*CSS*/
+.top{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.top .sp{flex:1}
+.mode{flex:none;display:flex;gap:8px;align-items:center;margin:10px 0 2px}.mode .k{margin-right:4px}
+.mode button.sel{border-color:#4da3ff;color:#000;background:#4da3ff}
+.mh{flex:none;color:var(--mid);font-size:12px;margin:4px 0 10px}.mh b{color:var(--ink);font-weight:600}
+#log{flex:1;overflow-y:auto;padding-right:6px}
+.entry{border-top:1px solid #2a2a2a;padding:12px 0 6px}.entry:first-child{border-top:0}
+.eh{display:flex;justify-content:space-between;color:var(--mid);font-size:11px;letter-spacing:.08em;margin-bottom:6px}
+.shot{display:block;max-width:100%;max-height:170px;border:1px solid #3a3a3a;cursor:zoom-in;object-fit:contain;background:#111}
+.shot.big{max-height:none;cursor:zoom-out}
+.tag{font-size:11px;letter-spacing:.08em;color:#4da3ff;margin:10px 0 2px}.tag.ocr{color:#c8c8c8}
+.empty{color:var(--mid);margin-top:30px;line-height:1.6}
+</style></head><body>
+<div class="top"><span class="k">SCREEN SOLVE</span><span class="sp"></span>
+ <button id="newc" title="Forget the earlier screenshots and start a fresh conversation">New conversation</button></div>
+<div class="mode"><span class="k">Read with</span>
+ <button data-m="ocr" title="Only the words Windows reads off the screen. Fast.">Text only (OCR) · fast</button>
+ <button data-m="image" title="Qwen4 looks at the screenshot itself: pictures, graphs, math. Slower.">Image model · sees pictures</button></div>
+<div class="mh" id="mh"></div>
+<div id="log"><div class="empty" id="empty">Press <b>Ctrl+Alt+A</b> and drag a box around a question. Each screenshot is added here, in the same conversation.</div></div>
+<div id="lb"><div class="lt"><span id="ls"></span><span id="lp"></span></div><div class="pt"><div class="pf" id="lf"></div></div></div>
+<div class="foot"><input id="ask" placeholder="Ask a follow-up about these screenshots, then Enter">
+<div class="row"><button id="copy">Copy answer</button><span class="sp" style="flex:1"></span>
+<span id="m" class="k"></span><button onclick="window.close()">Close</button></div></div>
+<script>
+const $ = id => document.getElementById(id), log = $("log"), ask = $("ask"), m = $("m"), lb = $("lb");
+let cur = null, curEntry = null, curMode = "", last = null, busy = false, n = 0, imgState = {};
+const EST = {ocr: {secs: 6, first: "Reading the question…"}, image: {secs: 30, first: "Qwen4 is looking at the screenshot…"},
+             "": {secs: 6, first: "Thinking…"}};
+const NAMES = {ocr: "Text only (OCR)", image: "Image model"};
+const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify(body || {})})).json();
+const scroll = () => { log.scrollTop = log.scrollHeight; };
+
+// ---- loading bar
+let lbTimer = null;
+function setBar(p, left, right) { lb.classList.add("on"); $("lf").style.width = p + "%"; $("ls").textContent = left; $("lp").textContent = right; }
+function bar(on, mode) {
+  clearInterval(lbTimer); lb.classList.toggle("on", on); if (!on) return;
+  const t0 = Date.now(), est = EST[mode] || EST[""]; setBar(0, est.first, "");
+  lbTimer = setInterval(() => {
+    const t = (Date.now() - t0) / 1000, p = Math.min(97, 100 * (1 - Math.exp(-t / est.secs)));
+    setBar(p, t < est.secs * 0.5 ? est.first : "Working out the answer…", Math.floor(p) + "% · " + Math.round(t) + "s");
+  }, 250);
+}
+
+// ---- which mode: the latest answer's, and what the next Ctrl+Alt+A will use
+function showMode() {
+  document.querySelectorAll(".mode button").forEach(b => b.classList.toggle("sel", b.dataset.m === curMode));
+  const next = imgState.running && !imgState.switching ? "image" : "ocr";
+  $("mh").innerHTML = (curMode ? "Last answer: <b>" + NAMES[curMode] + "</b>" +
+      (curMode === "ocr" ? " (only the words read off the screen; it can't see pictures)" : " (Qwen4 looked at the picture)") + " · " : "") +
+    "Next Ctrl+Alt+A: <b>" + NAMES[next] + "</b>" + (imgState.switching ? " (image model is " + (imgState.on ? "loading" : "turning off") + "…)" : "");
+}
+async function pollImage() {
+  try { imgState = await (await fetch("/api/image_mode")).json(); } catch (e) {}
+  showMode(); setTimeout(pollImage, imgState.switching ? 1500 : 5000);
+}
+
+// ---- one answer stream
+function listen(id, box, mode) {
+  busy = true; cur = id; curMode = mode || curMode; showMode();
+  const t = document.createElement("div"); t.className = "tag " + curMode;
+  t.textContent = curMode === "image" ? "IMAGE MODEL" : "TEXT ONLY (OCR)"; box.append(t);
+  const a = document.createElement("div"); a.className = "a c"; box.append(a); last = a; m.textContent = ""; bar(true, curMode); scroll();
+  const es = new EventSource("/api/quick/stream?id=" + id);
+  es.onmessage = ev => { const d = JSON.parse(ev.data); if (d.t) { bar(false); a.append(d.t); scroll(); }
+    if (d.done) { es.close(); bar(false); a.className = "a"; if (d.error) a.textContent = d.error; m.textContent = d.meta || "";
+                  busy = false; scroll(); } };
+  es.onerror = () => { es.close(); bar(false); a.className = "a"; busy = false; };
+}
+
+// ---- a screenshot entry
+function addEntry(item) {
+  $("empty") && $("empty").remove();
+  n += 1;
+  const e = document.createElement("div"); e.className = "entry";
+  const now = new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  e.innerHTML = '<div class="eh"><span>SCREENSHOT ' + n + '</span><span>' + now + '</span></div>';
+  if (item.shot) {
+    const img = document.createElement("img"); img.className = "shot"; img.src = "/api/quick/" + item.id + "/shot";
+    img.title = "Click to enlarge"; img.onclick = () => img.classList.toggle("big"); img.onload = scroll; e.append(img);
+  }
+  const d = document.createElement("details"); d.className = "read";
+  d.innerHTML = '<summary>What it read from the screen (fix mistakes, then Solve again)</summary><textarea></textarea>' +
+                '<div class="row"><button>Solve again</button></div>';
+  d.querySelector("textarea").value = item.text || "";
+  e.append(d);
+  const box = document.createElement("div"); e.append(box);
+  e._box = box; e._text = d.querySelector("textarea"); e._id = item.id;
+  d.querySelector("button").onclick = () => { if (!busy) resolve(e, null, "Solve again"); };
+  log.append(e); curEntry = e;
+  listen(item.id, box, item.mode);
+}
+async function resolve(e, mode, label) {
+  const q = document.createElement("div"); q.className = "q"; q.textContent = label; e._box.append(q);
+  const r = await post("/api/quick/" + e._id + "/resolve", {text: e._text.value, mode});
+  e._id = r.id; curEntry = e; listen(r.id, e._box, r.mode || mode);
+}
+
+// ---- Read with: redo the latest screenshot in the other mode
+async function waitForImage() {
+  busy = true;
+  while (true) {
+    const st = await (await fetch("/api/image_mode")).json(); imgState = st; showMode();
+    if (st.running && !st.switching) break;
+    if (!st.on) { lb.classList.remove("on"); busy = false; alert("The image model couldn't start, so it's back to Text only."); return; }
+    const sw = st.switch || {pct: 5, step: "Starting", elapsed: 0};
+    setBar(sw.pct, "Turning on the image model: " + sw.step, Math.floor(sw.pct) + "% · " + sw.elapsed + "s");
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  busy = false; if (curEntry) resolve(curEntry, "image", "Solve with the image model");
+}
+document.querySelectorAll(".mode button").forEach(b => b.onclick = async () => {
+  const want = b.dataset.m;
+  if (busy) return;
+  if (want === "ocr") {
+    if (curEntry && curMode !== "ocr") resolve(curEntry, "ocr", "Solve with text only (OCR)");
+    else if (imgState.running) alert("Already Text only for this one. To make the NEXT screenshots text only too, pick " +
+                                     "'Screen: Text only (OCR)' in the main window (Qwen4 restarts at full speed).");
+    return;
+  }
+  const st = await (await fetch("/api/image_mode")).json(); imgState = st;
+  if (!st.available) return alert("The image model add-on isn't installed.");
+  if (st.running && !st.switching) { if (curEntry && curMode !== "image") resolve(curEntry, "image", "Solve with the image model"); return; }
+  if (!st.on) {
+    if (!confirm("Turn on the image model? Qwen4 restarts (about 1-2 minutes), then the last screenshot is solved again. " +
+                 "It stays on (for the next screenshots too) until you switch back.")) return;
+    await post("/api/image_mode", {on: true});
+  }
+  waitForImage();
+});
+
+// ---- follow-ups, copy, new conversation
+ask.addEventListener("keydown", async e => {
+  if (e.key !== "Enter" || busy || !ask.value.trim() || !cur) return;
+  const question = ask.value.trim(); ask.value = "";
+  const box = curEntry ? curEntry._box : log;
+  const q = document.createElement("div"); q.className = "q"; q.textContent = question; box.append(q);
+  const r = await post("/api/quick/" + cur + "/ask", {question});
+  if (curEntry) curEntry._id = r.id;
+  listen(r.id, box, r.mode);
+});
+$("copy").onclick = async () => { if (last) { await navigator.clipboard.writeText(last.textContent); m.textContent = "copied"; } };
+$("newc").onclick = async () => {
+  if (busy) return; await post("/api/solve/new");
+  log.innerHTML = '<div class="empty" id="empty">New conversation. Press <b>Ctrl+Alt+A</b> for the next screenshot.</div>';
+  n = 0; cur = null; curEntry = null; curMode = ""; last = null; m.textContent = ""; showMode();
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector(".shot.big")) window.close();
+                                            if (e.key === "Escape") document.querySelectorAll(".shot.big").forEach(i => i.classList.remove("big")); });
+
+// ---- live feed: new screenshots from Ctrl+Alt+A land here
+const feed = new EventSource("/api/solve/feed");
+const seenIds = new Set();      // the feed reconnects after a hiccup and resends; show each screenshot once
+feed.onmessage = ev => { const item = JSON.parse(ev.data); if (seenIds.has(item.id)) return; seenIds.add(item.id);
+                         addEntry(item); window.focus(); };
+pollImage();
+</script></body></html>

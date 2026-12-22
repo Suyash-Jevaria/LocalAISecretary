@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Orbitary</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/steps.css"></head><body>
+<header><span id="label"></span><div class="dots" id="dots" role="img"></div><button class="link" id="jump" hidden>Skip to the download</button><button class="link" id="leave" hidden>Open Orbitary</button></header>
+<main><div id="scene" aria-live="polite"></div></main>
+<footer><button class="link" id="back">Back</button><div id="dl" hidden><div id="dltext"></div><div class="bar"><i id="fill"></i></div></div><button id="pause" class="link" hidden>Pause</button><button class="go" id="next" hidden>Next</button></footer>
+<script src="/journey.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const el = (t, c, ...kids) => { const e = document.createElement(t); if (c) e.className = c; e.append(...kids); return e; };
+const btn = (text, fn, go) => { const b = el("button", go ? "go" : "", text); b.onclick = () => fn(b); return b; };
+const gb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(0, Math.round(n / 1e6)) + " MB";
+const open = u => () => window.open(u, "_blank", "noopener"), BUSY = ["downloading", "checking", "unpacking"];
+let st = null, scr = "", past = [], pick = null, drawn = "", demo = false, menu = false;
+
+// ---- the order: two big sells, your PC, the download, things to try while it runs, the download again if it was skipped
+const PRACTICE = ["email", "people", "ask"], FLOW = ["sell", "private", "pc", "ai", ...PRACTICE, "google", "phone", "startup", "again", "end"];
+const flow = () => demo || menu ? ["sell", "private", ...PRACTICE, "end"] : FLOW;
+const going = () => st.installed || BUSY.includes(st.job.status) || st.job.status === "paused";
+function fwd() { if (past.includes("menu") && !menu) return go("menu"); const f = flow(); let i = f.indexOf(scr) + 1; if (f[i] === "again" && going()) i++; go(f[i]); }
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+
+// ---- the practice screens: made-up data that lives in this page only
+const NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], WD = n => NAMES[(new Date().getDay() + n) % 7];
+const clock = m => (Math.floor(m / 60) % 12 || 12) + (m % 60 ? ":" + String(m % 60).padStart(2, "0") : "") + (m < 720 ? " AM" : " PM");
+const FREE = [[2, 930], [2, 1020], [3, 960]], DINNER = 3;
+const events = [[0, 540, "Biology lecture"], [0, 840, "Study group"], [1, 600, "Statistics lecture"], [1, 840, "Office hours"], [2, 540, "Dentist"], [2, 1200, "History essay due"], [3, 660, "Robotics club"], [4, 780, "Lunch with Priya"]];
+let picked = false, drafted = false, met = false, approved = false;
+function week(match) { const w = el("div", "week");
+  for (let d = 0; d < 5; d++) { const c = el("div", "day", el("i", "", d === 0 ? "Today" : d === 1 ? "Tomorrow" : WD(d)));
+    for (const e of events.filter(e => e[0] === d).sort((a, b) => a[1] - b[1])) c.append(el("div", "ev" + (e[2].includes(match) ? " new" : ""), el("small", "", clock(e[1])), e[2])); w.append(c); }
+  return w; }
+const card = (title, sub, ...rest) => el("div", "card", el("b", "", title), el("span", "", sub), ...rest);
+const next = (label, on = true) => { $("next").textContent = label; $("next").hidden = !on; };
+async function act(body, b) {
+  err(""); if (b) b.disabled = true;
+  try { const r = await fetch("/api/setup", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}), d = await r.json(); if (!r.ok) { err(d.error); return false; } st = d; bar(); return true; }
+  catch (e) { err("Orbitary isn't answering. Is it still open?"); return false; } finally { if (b) b.disabled = false; } }
+function err(m) { let e = $("err"); if (!m) { if (e) e.remove(); return; } if (!e) { e = el("p"); e.id = "err"; e.setAttribute("role", "alert"); $("scene").append(e); } e.textContent = m; }
+function head(title, text) { const h = el("h1", "", title); h.tabIndex = -1; $("scene").append(h, el("p", "", text)); setTimeout(() => h.focus({preventScroll:true})); }
+function show(...x) { const d = el("div", "show", ...x); $("scene").append(d); return d; }
+const btns = (...b) => el("div", "btns", ...b), fine = t => el("p", "fine", t);
+function go(s, back) { if (!back && scr) past.push(scr); scr = s; draw(); }
+function draw() { const f = flow(), at = f.indexOf(scr); if (!st.installed && !demo) keep("at", scr);
+  $("jump").hidden = demo || menu || going() || !["sell", "private"].includes(scr);
+  next("Next", false); $("label").textContent = at < 0 || scr === "end" ? "" : ["sell", ...PRACTICE].includes(scr) ? "Try it. Everything here is made up." : "";
+  if (at >= 0) { $("dots").textContent = ""; f.forEach((_, i) => $("dots").append(el("i", i === at ? "on" : i < at ? "was" : ""))); $("dots").setAttribute("aria-label", "Step " + (at + 1) + " of " + f.length); } $("dots").hidden = scr === "menu";
+  const s = $("scene"); s.textContent = ""; s.style.animation = "none"; s.offsetWidth; s.style.animation = ""; $("back").style.visibility = past.length ? "visible" : "hidden"; drawn = sig(); S[scr](); }
+
+const S = {
+  sell() { head("Never lose a plan in your messages", picked ? "Done. It's on your calendar, and you never left what you were doing." : "Maya texts you. Orbitary sees it and finds times you're both free. Pick one."); next("Next", picked);
+    if (picked) return show(week("Maya"));
+    const b = el("div", "bub", el("small", "", "Maya"), "Hey! Are you ", el("mark", "", "free this week after 3"), " to go over the lab report?"); setTimeout(() => b.classList.add("seen"), 900);
+    show(el("div", "msg", el("div", "av", "MT"), b)); show(el("div", "btns", ...FREE.map(([d, m]) => btn(WD(d).slice(0, 3) + " " + clock(m), () => { events.push([d, m, "Lab report with Maya"]); picked = true; draw(); }, true)))); },
+  private() { const i = new Image(); i.src = "/logo.png"; i.alt = ""; i.className = "logo"; $("scene").append(i); head("Your own AI, on your own PC", "It's free, and there's no AI account or subscription.");
+    const t = el("div", "three"); [["Private", "the AI reads your messages on this PC, not in a cloud"], ["You decide", "it asks before it changes your calendar"], ["Always there", "it notices things while you do something else"]].forEach(([b, s], n) => t.append(el("div", "", el("i", "", String(n + 1)), el("span", "", el("b", "", b + ": "), s))));
+    show(t, btns(btn(demo || menu ? "Next" : "Check my PC", fwd, true))); },
+  email() { head("It sorts your email", drafted ? "It writes the draft. You send it yourself." : (BUSY.includes(st.job.status) ? "While that downloads, try a few things. " : "") + "What matters goes to the top. Ask for a reply."); next("Next", drafted);
+    if (drafted) return show(el("div", "card", el("b", "", "Reply to Prof. Lindqvist"), el("span", "draft", "\nHi Professor,\n\nThanks for letting me know. Room 214 works for me. See you tomorrow!\n\nAlex")));
+    const l = el("div", "list"); for (const [who, what, urgent] of [["Prof. Lindqvist", "Office hours move to room 214. Asks you to confirm.", 1], ["Priya Nair", "Suggests the noodle place near campus."], ["City Power", "$48.20, due January 5."]])
+      l.append(el("div", "mail" + (urgent ? " top" : ""), el("b", "", who), el("em", "", urgent ? "Urgent" : ""), el("span", "", what)));
+    show(l, el("p", "fine"), btns(btn("Draft a reply", () => { drafted = true; draw(); }, true))); },
+  people() { head(met ? "It won't forget Sam" : "It remembers people", met ? "Later, ask \u201cwho did I meet at the career fair?\u201d" : "You just met someone. Tell it once."); next("Next", met);
+    show(met ? card("Sam Okafor", "Builds robots at Northwind \u00b7 Met at the career fair", el("p", "", "Follow up tomorrow: say thanks for the resume tips"))
+      : el("div", "ask", el("div", "", "Met Sam Okafor from Northwind at the career fair. Builds robots, gave me resume tips."), btn("Remember", () => { met = true; draw(); }, true))); },
+  ask() { if (approved) { head("Dinner is on your calendar", "It asked first. It always does."); next("Next"); return show(week("Dinner")); }
+    head("You can also just ask", "Type to it like you'd text a person.");
+    const ask = show(el("div", "ask", el("div", "", "Add dinner with Priya on " + WD(DINNER)), btn("Ask", () => { ask.remove(); $("scene").querySelector("p").textContent = "It never changes your calendar by itself. Your turn: press Approve.";
+      const yes = btn("Approve", () => { events.push([DINNER, 1140, "Dinner with Priya"]); approved = true; draw(); }, true); show(card("Add dinner with Priya?", WD(DINNER) + " at 7 PM", btns(yes))); yes.focus(); }, true))); },
+  pc() { const bad = st.checks.filter(c => !c.ok), l = el("div", "checks"); head(bad.length ? "Your PC needs a look" : "Your PC is ready", bad.length ? "It may still work, but expect trouble with the marked lines." : "It has what the AI needs.");
+    for (const c of st.checks) l.append(el("div", c.ok ? "" : "bad", el("i", "", c.ok ? "\u2713" : "!"), c.name, el("span", "", c.text))); show(l, fine(""), btns(btn(bad.length ? "Continue anyway" : "Next", fwd, true))); },
+  again() { S.ai(true); },
+  ai(again) { pick = pick || st.chosen || st.models.find(m => m.recommended).id; head(again ? "Ready to make it yours?" : "Get your AI", again ? "What you just tried needs the AI. It downloads once and stays on your PC." : "It downloads once and stays on your PC. You can switch later.");
+    const l = el("div", "pick"), ok = btn("", async b => { const m = cur(); if (need(m)) last = {model:pick, vision:vis()}; if (await act({do: need(m) ? "download" : "use", model:pick, vision: vis()}, b)) scr === "ai" && past.includes("menu") ? go("menu") : fwd(); }, true);
+    const later = btn("", fwd);
+    const box = el("input"); box.type = "checkbox"; const lab = el("label", "c", box, "");
+    const cur = () => st.models.find(m => m.id === pick), vis = () => box.checked && !lab.hidden, need = m => !m.have || vis();
+    const upd = () => { const m = cur(); l.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.m === pick); b.setAttribute("aria-pressed", b.dataset.m === pick); }); lab.hidden = !m.vision || m.vision.have; if (m.vision) lab.lastChild.textContent = "Also understand pictures (" + gb(m.vision.size) + " more)";
+      ok.textContent = need(m) ? "Download " + gb((m.have ? 0 : m.left) + (vis() ? m.vision.size : 0)) : "Use this one"; ok.hidden = BUSY.includes(st.job.status); later.textContent = ok.hidden ? "Next" : "Skip for now"; later.className = ok.hidden ? "go" : ""; later.hidden = past.includes("menu"); };
+    for (const m of st.models) { const b = btn("", () => { pick = m.id; upd(); }); b.dataset.m = m.id; b.append(el("b", "", m.title + ": " + m.model.split(" (")[0]), el("em", "", m.id === st.chosen ? "In use" : m.recommended ? "Best for your PC" : ""), el("span", "", m.about + " " + (m.have ? "Downloaded." : gb(m.size) + "."))); l.append(b); }
+    box.onchange = upd; show(l, lab, btns(ok, later), fine(BUSY.includes(st.job.status) ? "A download is running. You can see it below." : "Made by: " + st.models.map(m => m.model).join(" and ") + ". Both Apache 2.0.")); upd(); },
+  google() { head(st.google.connected ? "Google is connected" : "Connect Google?", st.google.connected ? st.google.email : "So it can see your calendar and email. Google asks you to make your own free key, which takes about 10 minutes.");
+    show(btns(...(st.google.connected ? [btn("Next", () => go("phone"), true)] : [btn(st.google.has_client ? "Sign in" : "Connect Google", () => go(st.google.has_client ? "g5" : "g1"), true), btn("Skip for now", () => go("phone"))]))); },
+  g1() { head("Make a free Google project", "Press Create on Google's page. Any name works. Then come back here."); show(btns(btn("Open Google", open("https://console.cloud.google.com/projectcreate")), btn("Done", () => go("g2"), true)), fine("Google step 1 of 5")); },
+  g2() { head("Switch on email and calendar", "Open both pages and press Enable on each."); show(btns(btn("Gmail", open("https://console.cloud.google.com/apis/library/gmail.googleapis.com")), btn("Calendar", open("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com")), btn("Done", () => go("g3"), true)), fine("Google step 2 of 5")); },
+  g3() { head("Add yourself", "Choose External, fill in the app name and your email, then add your own email under Test users."); show(btns(btn("Open Google", open("https://console.cloud.google.com/auth/audience")), btn("Done", () => go("g4"), true)), fine("Google step 3 of 5")); },
+  g4() { head("Make your key", "Press Create client and choose Web application. Paste this under Authorized redirect URIs, then press Create."); const c = el("code", "", st.redirect);
+    show(el("div", "form", c), btns(btn("Copy address", async b => { try { await navigator.clipboard.writeText(st.redirect); b.textContent = "Copied"; } catch (e) { getSelection().selectAllChildren(c); b.textContent = "Press Ctrl+C"; } }), btn("Open Google", open("https://console.cloud.google.com/auth/clients")), btn("Done", () => go("g5"), true)), fine("Google step 4 of 5")); },
+  g5() { const has = st.google.has_client; head(st.google.connected ? "Google is connected" : has ? "Now sign in" : "Give the key to Orbitary", st.google.connected ? st.google.email : has ? "Your browser opens. Google says the app isn't verified, because the key is your own: press Continue, and tick every box." : "Download the JSON file from Google and choose it here.");
+    if (st.google.connected) return show(btns(btn("Next", () => go("phone"), true)));
+    if (has) return show(btns(btn(st.google.signin === "waiting" ? "Waiting for Google\u2026" : "Sign in with Google", async b => { err(""); b.disabled = true; const r = await (await fetch("/api/google/connect", {method:"POST"})).json(); b.disabled = false; if (!r.ok) err(r.error); }, true), btn("Skip for now", () => go("phone"))), fine(st.google.signin === "error" ? st.google.detail : "Google step 5 of 5. While your project is in Testing, Google signs you out every 7 days."));
+    const f = el("input"); f.type = "file"; f.accept = ".json,application/json"; f.onchange = async () => { const x = f.files[0]; if (x && x.size < 20000 && await act({do:"google_key", json:await x.text()})) draw(); else if (x && x.size >= 20000) err("That file is too big to be a Google key."); };
+    const id = el("input"), sec = el("input"); id.type = "text"; sec.type = "password"; id.placeholder = "Client ID"; sec.placeholder = "Client secret"; id.autocomplete = sec.autocomplete = "off"; id.setAttribute("aria-label", "Client ID"); sec.setAttribute("aria-label", "Client secret");
+    const form = el("div", "form", id, sec, btns(btn("Save key", async b => { if (await act({do:"google_key", id:id.value, secret:sec.value}, b)) draw(); }, true))); form.hidden = true;
+    show(f, btns(btn("Choose the file", () => f.click(), true), btn("Paste it instead", () => { form.hidden = false; id.focus(); })), fine("Google step 5 of 5. The key is encrypted and stays on this PC."), form); },
+  phone() { head(st.telegram.connected ? "Your phone is connected" : "Use it from your phone?", st.telegram.connected ? "You can chat and approve things in Telegram." : "Chat with it and approve things through Telegram. It's free.");
+    show(btns(...(st.telegram.connected ? [btn("Next", fwd, true)] : [btn("Connect Telegram", () => go("t1"), true), btn("Skip for now", () => { scr = "phone"; fwd(); })]))); },
+  t1() { head("Make your bot", "In Telegram, message @BotFather and send /newbot. It gives you a long token. Paste it here."); const t = el("input"); t.type = "password"; t.placeholder = "Token"; t.autocomplete = "off"; t.setAttribute("aria-label", "Bot token");
+    show(el("div", "form", t, btns(btn("Next", async b => { if (await act({do:"tg_token", token:t.value}, b)) go("t2"); }, true)))); t.focus(); },
+  t2() { if (!st.telegram.code) return go("phone", true); head("Send your bot this code", "Open @" + st.telegram.bot + " in Telegram and send it these numbers."); show(el("div", "form", el("code", "big", st.telegram.code)), btns(btn("I sent it", async b => { if (await act({do:"tg_pair"}, b)) { scr = "phone"; fwd(); } }, true))); },
+  startup() { head(st.startup ? "It starts with your PC" : "Start it with your PC?", st.startup ? "It opens quietly in the taskbar when you sign in." : "So it's there when a plan comes in. It opens quietly in the taskbar. You can change this in Settings.");
+    show(btns(...(st.startup ? [btn("Next", fwd, true), btn("Turn it off", async b => { if (await act({do:"startup", on:false}, b)) draw(); })] : [btn("Yes, start it", async b => { if (await act({do:"startup", on:true}, b)) fwd(); }, true), btn("Not now", fwd)]))); },
+  end() { if (demo || menu) { head("That's all there is to it", "It notices, it offers, and you decide."); return show(btns(btn(demo ? "Look around the app" : "Open Orbitary", () => { location.href = demo ? "/?tips" : "/"; }, true))); }
+    const j = st.job.status, ready = st.installed;
+    head(ready ? "You're all set" : j === "error" ? "The download stopped" : BUSY.includes(j) || j === "paused" ? "Almost there" : "Come back when you're ready", ready ? "Open it, and leave it running while you work. It speaks up when it notices something." : j === "error" ? st.job.error : BUSY.includes(j) ? "The AI is still downloading. Keep this window open. It continues by itself." : j === "paused" ? "The download is paused." : "Orbitary needs its AI to work. You can look around first and download it later in Settings.");
+    show(btns(...(ready ? [btn("Open Orbitary", () => { location.href = "/?tips"; }, true)] : BUSY.includes(j) ? [btn("Look around while you wait", () => { location.href = "/?tips"; }, true)] : [btn(j === "paused" ? "Carry on" : j === "error" ? "Try again" : "Get the AI", b => { if (j === "paused" || j === "error") resume(b); else go("again"); }, true), btn("Look around", () => { location.href = "/?tips"; })]))); },
+  menu() { head("What do you want to change?", ""); const l = el("div", "pick"), row = (t, s, to) => { const b = btn("", () => go(to)); b.append(el("b", "", t), el("em", "", s)); l.append(b); };
+    row("The AI", (st.models.find(m => m.id === st.chosen) || {}).title || "", "ai"); row("Google", st.google.connected ? "Connected" : "Not connected", "google"); row("Phone", st.telegram.connected ? "Connected" : "Not connected", "phone"); row("Start with my PC", st.startup ? "On" : "Off", "startup"); show(l, btns(btn("Try the walkthrough", () => { fly(() => { menu = true; past = []; scr = ""; go("sell"); }); }))); },
+};
+let last = null; const resume = b => act({do:"download", ...(last || {model: pick || (st.models.find(m => m.left < m.size && !m.have) || st.models.find(m => m.recommended)).id, vision:false})}, b);
+function bar() {
+  const j = st.job, on = BUSY.includes(j.status), p = j.total ? 100 * j.done / j.total : 0; $("dl").hidden = !on && j.status !== "paused"; $("pause").hidden = !(on && j.status !== "unpacking") && j.status !== "paused"; $("pause").textContent = on ? "Pause" : "Carry on"; $("fill").style.width = p + "%";
+  $("dltext").textContent = j.status === "checking" ? "Checking the download (" + j.speed + "%)" : j.status === "unpacking" ? "Unpacking" : "AI: " + Math.floor(p) + "%, " + gb(j.done) + " of " + gb(j.total) + (j.status === "paused" ? ", paused" : j.speed > 0 ? ", about " + Math.max(1, Math.round((j.total - j.done) / j.speed / 60)) + " min left" : "");
+  $("leave").hidden = !st.installed; }
+// screens that show something that can change on its own are drawn again when it does (never while someone is typing)
+const sig = () => JSON.stringify(scr === "end" ? [st.installed, st.job.status, st.job.error] : scr === "g5" || scr === "google" ? [st.google] : scr === "ai" || scr === "again" ? [BUSY.includes(st.job.status), st.chosen, st.models.map(m => m.have)] : 0);
+// every screen fits its window: when there's too little room, the whole screen gets smaller instead of scrolling
+function fit() { const s = $("scene"), m = s.parentElement; s.style.zoom = 1; const room = m.clientHeight - 18, need = s.offsetHeight; if (need > room) s.style.zoom = Math.max(.5, Math.floor(room / need * 98) / 100); }
+new MutationObserver(fit).observe($("scene"), {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
+new ResizeObserver(fit).observe($("scene").parentElement);
+$("back").onclick = () => { if (past.length) go(past.pop(), true); };
+$("next").onclick = fwd;
+$("pause").onclick = e => st.job.status === "paused" ? resume(e.target) : act({do:"pause"}, e.target);
+$("jump").onclick = () => go("ai");
+$("leave").onclick = () => { location.href = "/"; };
+// every start begins here until the AI is installed. The opening is skipped when Windows is set to show fewer animations
+let flying = false;
+function fly(then) { if (matchMedia("(prefers-reduced-motion:reduce)").matches) return then && then(); flying = true; Journey.play(() => { flying = false; if (then) then(); }); }
+let first = true; try { first = !sessionStorage.getItem("seen"); sessionStorage.setItem("seen", "1"); } catch (e) {}
+let opened = false;
+(async function poll() { try { st = await (await fetch("/api/setup")).json(); if (st.demo) demo = true; bar();
+  if (!opened) { opened = true; if (first && (demo || !st.installed)) fly(); }
+  if (flying) return setTimeout(poll, 150);
+  if (!scr) { const at = keep("at"); go(demo ? "sell" : st.installed ? "menu" : first && st.job.status === "idle" || !at || ["sell", "private", "pc"].includes(at) ? "sell" : st.job.status === "idle" ? "ai" : FLOW.includes(at) ? at : "end"); } else if (sig() !== drawn && !(document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.value)) draw(); } catch (e) {} setTimeout(poll, 1000); })();
+</script></body></html>

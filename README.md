@@ -1,81 +1,101 @@
-# Local Secretary
+<p align="center"><img src="docs/img/logo.png" alt="Orbitary logo: a black hole with a ring of gold light" width="128"></p>
 
-A private AI secretary for Windows. The AI runs on your own PC, so your chats, email, notes and people are never sent to an AI company.
-Its headline feature is **Autopilot**: it notices the plans, deadlines and promises in what you're already reading, and offers to handle them with one tap.
-**It never changes your calendar or sends anything without your Approve click.**
+<h1 align="center">Never lose a plan in your messages</h1>
 
-> ### ▌Get the current version (v4.1.1)
-> **New in 4.1.1:** a startup animation: a star that goes supernova into the black hole.
->
-> **New in 4.1:** searchable past chats, better chat controls, fewer made-up answers, and you can read and edit Qwen4's instructions.
->
-> **New in 4: a new look.** A calm, dark design with no left menu: a small black hole at the top, and a Home where your pages orbit it like planets. Same features, same safety: nothing changes on your calendar or in your email without your **Approve** click.
-> The code, setup steps and full guide (every feature, step by step) are on the **[`v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3)**.
-> The [`v2` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v2) has the older version (3.0).
-> The [Releases page](https://github.com/Suyash-Jevaria/LocalAISecretary/releases) has the notes for each version.
-> This `main` branch holds the first version (Docker, n8n and Ollama). It is no longer updated.
+<p align="center">Orbitary is a free AI assistant for Windows. It notices plans on your screen and offers to handle them.<br>It runs on your own PC, and <b>nothing happens until you click</b>.</p>
 
-<img src="https://raw.githubusercontent.com/Suyash-Jevaria/LocalAISecretary/v3/docs/img/home.jpg" alt="The new Home: a black hole with your pages orbiting it (demo data)" width="100%">
+<p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#try-it-first">Try it first</a> · <a href="docs/FEATURES.md">All features</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
-<sub>Screenshot with made-up demo data.</sub>
+https://github.com/user-attachments/assets/143c8c6d-5216-4552-afe0-044ca41709a1
 
-## ▌Autopilot: it notices, you tap
+1. **It notices.** A friend asks if you're free Thursday.
+2. **It offers.** Three times you're free, and a reply to copy.
+3. **You decide.** One click puts it on your calendar.
 
-Most assistants wait for you to type. Autopilot reads the window you're using (on your PC, no screenshots kept) and catches things before you forget them.
+**Beta 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more · no AI account or subscription
 
-| You see… | Autopilot offers… |
-|---|---|
-| "are you free thursday after 3?" | **Three free times** from your calendar that fit your habits, plus a ready-to-send reply. Tap one and it's booked |
-| "Demo night is Friday at 6" | **Add to calendar?** |
-| "Essay due Monday" | **Add the deadline?** with a reminder |
-| "I'll send it tonight" | **Add to-do?** |
-| "Nice meeting you, I'm Jordan" | **Save to People?** |
+## What it does
 
-- Cards pop up in the corner of your screen, on your phone (Telegram) and in the **Inbox**. **Nothing is added until you tap.**
-- It learns your **habits** (when you study, meet, work out) and only uses the ones you keep.
-- It skips banking, password, private and code pages, and stays quiet when it isn't sure.
-
-
-## ▌What it does
+<img src="docs/img/autopilot.png" alt="Orbitary finds three free times for a friend who asked to meet. Made-up data." width="100%">
 
 | | |
 |---|---|
-| **Home** | A galaxy around a small black hole: your tools in the glowing disk, your pages as planets. Under it, the one thing that needs you first, then your to-dos, deadlines and what's next. |
-| **Chat** | In the app and on Telegram, one conversation. Reads your Calendar, Gmail and Canvas, searches the web, writes research briefs. |
-| **Autopilot** | Reads the window you're using (no screenshots kept) and spots meeting requests, events, deadlines, promises and new people. Popups, Telegram and the Inbox, each with an Approve button. Skips private, banking and password windows. |
-| 📥 **Inbox** | Every Autopilot find in one list: **Add to calendar**, **Add to-do**, or three free times from your calendar with a ready-to-send reply. |
-| ✅ **Habits** | Learns how you like to schedule things from your calendar, PC time and taps. Only habits you keep are used. |
-| 🟠 **Email** | Sorts Gmail, pings you about urgent mail, saves reply drafts in your style (you send them), suggests inbox clean-ups. |
-| 🟣 **People** | Remembers people you meet: follow-ups, birthdays, who's coming to your events, "who do I know at…?". |
-| 🟢 **Track** | Time at the computer, deadline radar, subscriptions, meeting prep, leave-by and join reminders. |
-| 🔬 **Research** | **Ctrl+Alt+R** or the Research page: briefs with sources and APA references, as Markdown and PDF. |
-| 🧩 **Screen Solve** | **Ctrl+Alt+A**: drag a box around a question and get the answer first, then the steps. |
-| ⏰ **Reminders** | To-do and event reminders, a 9 AM briefing and a 9 PM wrap-up, quiet hours 11 PM to 8 AM. |
-| ⌨️ **Hotkeys** | Summarize, explain, define, research, solve and "who is this?" on highlighted text, from any app. New in 3.3: **Ctrl+Alt+C** makes a calendar event from highlighted text and **Ctrl+Alt+G** drafts a reply to the open email. |
-| 📚 **Library & memory** | Answers from your own files and research briefs, remembers facts about you, searches all old chats. |
-| 🎓 **Canvas** | What's due, announcements and grades (read-only), with alerts before work is due. |
-| 📱 **Telegram & texts** | Chat and approve from your phone, send photos to add events, text people through Phone Link after you approve. |
-| **Image maker** | Optional. Makes and edits pictures on your PC, also from Telegram. |
-| 🎡 **Shortcut wheel** | New in 3.3: hold **Alt+`** for a round menu at your mouse with every action in it. |
-| **One app** | Its own window and taskbar icon, hotkey results open inside it, ready about 15 s after starting, and it closes everything it started when you turn it off. Hold **Alt+`** for the Shortcut wheel. |
+| **Autopilot** | Spots meeting requests, events, deadlines, promises and new people |
+| **Chat** | Answers from your calendar, email, files, notes and the web |
+| **Email** | Sorts Gmail, flags what's urgent, drafts replies. Nothing is sent until you press Approve |
+| **People** | Remembers who you met, follow-ups and birthdays |
+| **Research** | Writes briefs with sources and APA references |
+| **Study tools** | Canvas due dates, and step-by-step explanations of what's on your screen |
+| **Phone** | Chat and approve through Telegram |
 
-## ▌Needs
+[See everything, with pictures](docs/FEATURES.md)
 
-- Windows 10/11, Python 3.12+, Google Chrome, Microsoft Edge WebView2 (built into Windows 11).
-- An NVIDIA GPU. Built on an RTX 2060 6 GB + GTX 1660 6 GB with 16 GB RAM.
+## Try it first
 
-Setup steps are in the [README on the `v3` branch](https://github.com/Suyash-Jevaria/LocalAISecretary/tree/v3#install).
+The first time you open it, you try the main idea right away with made-up messages: a friend asks to meet, and you pick a time. Then it checks your PC and offers the AI download. While that runs, or if you skip it for now, you can try email, people and chat.
 
-## ▌Safety
+To look around the whole app with made-up data, run `py Orbitary.pyw --demo`.
 
-- 🔒 Every change to Calendar or Gmail is blocked in the code unless you just pressed **Approve**. Email can only create drafts on its own, never send.
-- Canvas is read-only. Keys are stored encrypted, and only your Windows account can open them.
-- Everything (chats, email summaries, people) stays in a database on your PC.
+## Install
 
-## ▌License
+**You need:** Windows 10 or 11, one NVIDIA card with 6 GB or more, a driver from 2024 or later, and [Python 3.12+](https://www.python.org/downloads/).
 
-[GPL-3.0](LICENSE). You can use, change and share this project. If you share a changed version, it must also be GPL-3.0, with its source code available.
+### Will it run on my PC?
 
-## ▌Credits
+- **One NVIDIA card with 6 GB or more:** it should. With 16 GB of RAM, pick **Full**. With 8 GB, pick **Light**, which makes more mistakes.
+- **Two NVIDIA cards:** it should, but it uses only the one with more memory.
+- **RTX 50 series:** probably, but it's not tested yet.
+- **Not supported:** NVIDIA cards with 4 GB, AMD or Intel graphics, Mac and Linux.
 
-Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models, [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf). The old version also used [n8n](https://n8n.io), [Ollama](https://ollama.com) and [SearXNG](https://github.com/searxng/searxng).
+"Should" means it's built for that PC but still needs testing. Setup checks your PC before you download anything big.
+
+### Steps
+
+1. Download this project (**Code → Download ZIP**) and unzip it.
+2. Double-click **`Install.bat`**. It adds two small Python packages and opens Orbitary.
+3. Follow the screens. Pick a model and it downloads while you try things. You can pause and carry on later.
+
+| Model | Download | RAM | Best for |
+|---|---|---|---|
+| **Full:** Qwen4 35B, 2.6-bit | 24 GB | 16 GB | Best answers. What the app was built with |
+| **Light:** Qwen3.5 4B | 3.5 GB | 8 GB | Smaller PCs. Makes more mistakes |
+
+Google, Telegram and Canvas are optional. Setup walks you through each one, or you can skip them. After that, open Orbitary with `Orbitary.pyw`, or turn on **Settings → Start with my PC**.
+
+> **This is a beta.** The app was built on a PC with two 6 GB cards. The one-card settings are worked out from those measurements and haven't been tested with a real model yet. If yours struggles, please [open an issue](../../issues) with your card and RAM.
+
+## How it works
+
+```mermaid
+flowchart LR
+  S[Your screen] -->|text only| A[Autopilot]
+  G[Calendar and Gmail] -->|read| Q
+  A --> Q[Qwen on your PC]
+  C[Chat or Telegram] --> Q
+  Q -->|can only prepare a change| P{You press Approve}
+  P -->|yes| D[Calendar, Gmail, texts]
+  P -->|no| X[Nothing happens]
+```
+
+- **A 35B model on a 6 GB card:** Qwen4 is a mixture-of-experts model, so only a few parts work on each word. The parts live in normal RAM, and the graphics card keeps a cache of the busiest ones.
+- **The Approve lock is in the code, not the AI's instructions.** Every request that would change Google is refused unless it runs right after your click. See `app/google.py` and `tests/safety.py`.
+- **Few moving parts:** Python's standard library, SQLite, plain HTML, and llama.cpp. Two Python packages.
+
+## Privacy
+
+- Your chats, notes, people and email summaries stay in `data\` on your PC. Keys are encrypted for your Windows account.
+- Nothing is sent to an AI service. Google and Telegram see only what you connect, and web research visits the sites it reads.
+- Autopilot skips password, banking, sign-in and private windows. Pause it or turn it off any time.
+
+## Good to know
+
+- Windows and NVIDIA only for now.
+- Google asks you to make your own free key, which takes about 10 minutes. While that key is in "Testing", Google signs you out every 7 days.
+- AI makes mistakes. Read a card before you approve it.
+- One person maintains this in their spare time, so replies can take a few days. See [CONTRIBUTING](CONTRIBUTING.md).
+
+## License and credits
+
+Orbitary is open source under [GPL-3.0](LICENSE). Copyright 2026 Suyash-Jevaria. You can use it, change it and share it. If you share a copy or your own version, it must stay under GPL-3.0, include the source code and keep the copyright notice.
+
+Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models ([Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) and [Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) versions, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview) and [pypdf](https://github.com/py-pdf/pypdf).

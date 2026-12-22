@@ -1,0 +1,2 @@
+pywebview==6.2.1
+pypdf==7.3.0

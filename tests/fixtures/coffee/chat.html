@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Messaging</title>
+<style>
+:root { --bg:#f3f2ef; --panel:#fff; --line:#e0dfdc; --ink:#1d1d1d; --mid:#666; --acc:#3b6fb6; --you:#eef3fb; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.5 "Segoe UI", system-ui, sans-serif; }
+.app { display:flex; height:100vh; max-width:1180px; margin:0 auto; background:var(--panel); border-left:1px solid var(--line); border-right:1px solid var(--line); }
+.list { width:330px; border-right:1px solid var(--line); overflow-y:auto; flex:none; }
+.list h1 { font-size:18px; margin:0; padding:14px 16px; border-bottom:1px solid var(--line); }
+.conv { display:flex; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
+.conv:hover { background:#f7f7f5; } .conv.on { background:#e8eef8; border-left:3px solid var(--acc); padding-left:13px; }
+.av { width:40px; height:40px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; }
+.conv .n { font-weight:600; font-size:14.5px; } .conv .p { font-size:13px; color:var(--mid); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:230px; }
+.conv .id { font-size:11px; color:#999; }
+.main { flex:1; display:flex; flex-direction:column; min-width:0; }
+.head { padding:12px 20px; border-bottom:1px solid var(--line); }
+.head .n { font-weight:700; font-size:17px; } .head .r { font-size:13.5px; color:var(--mid); }
+.thread { flex:1; overflow-y:auto; padding:16px 22px; }
+.day { text-align:center; font-size:12px; color:var(--mid); letter-spacing:.06em; margin:14px 0 8px; }
+.m { display:flex; gap:10px; margin:0 0 14px; }
+.m .av { width:34px; height:34px; font-size:13px; }
+.m .who { font-weight:600; font-size:14.5px; } .m .who span { font-weight:400; color:var(--mid); font-size:12.5px; margin-left:6px; }
+.m .t { font-size:16px; }
+.m.me .t { background:var(--you); border-radius:8px; padding:4px 8px; display:inline-block; }
+.compose { border-top:1px solid var(--line); padding:12px 20px; color:#999; font-size:14.5px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.tester { position:fixed; right:14px; bottom:14px; width:360px; background:#1d2129; color:#e9edf2; border-radius:10px; font-size:13px;
+          box-shadow:0 8px 30px rgba(0,0,0,.3); }
+.tester summary { padding:9px 12px; cursor:pointer; font-weight:600; }
+.tester .b { padding:0 12px 12px; }
+.tester input { width:100%; padding:5px 7px; border-radius:6px; border:1px solid #3a424d; background:#0e1116; color:#e9edf2; font:13px "Segoe UI"; }
+.tester .exp { white-space:pre-line; margin:8px 0; color:#c9d1db; }
+.tester button { font:600 12.5px "Segoe UI"; border-radius:6px; border:1px solid #3a424d; background:#2a313b; color:#e9edf2; padding:5px 9px; cursor:pointer; margin:4px 4px 0 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="list"><h1>Messaging</h1><div id="list"></div></div>
+  <div class="main">
+    <div class="head"><div class="n" id="hn"></div><div class="r" id="hr"></div></div>
+    <div class="thread" id="thread"></div>
+    <div class="compose"><span>Write a message…</span><span id="extra"></span></div>
+  </div>
+</div>
+
+<!-- Test helper (not part of the fake chat). Collapse it before Autopilot reads the screen, so it only sees the chat. -->
+<details class="tester" id="tester" open>
+  <summary>Test helper (collapse me before testing)</summary>
+  <div class="b">
+    <div>Your name as shown in chats (for case C11, not saved anywhere):</div>
+    <input id="myname" value="You">
+    <div class="exp" id="exp"></div>
+    <button id="hide">Hide expected result</button>
+  </div>
+</details>
+
+<script>
+// All people, companies and messages are made up. Times are relative words ("Tue", "next week"), so the chat works
+// on any date. Expected results assume your PC is on US Pacific time; see CHECKLIST.md.
+const ME = () => document.getElementById("myname").value.trim() || "You";
+const C = [
+ { id:"C01", who:"Jordan Ellis", role:"UX Researcher at Bluefield Labs", color:"#7a5af8",
+   msgs:[["YESTERDAY"],["me","4:12 PM","Thanks for connecting, Jordan!"],["TODAY"],
+         ["them","9:41 AM","Hi! Would love to grab a virtual coffee and hear how you moved into product. I'm free Tue 2-4pm or Thu 10-12 PT, does either work?"]],
+   exp:"A “Find a time” card for Jordan.\nGood: only Tue 2–4pm or Thu 10am–12pm (your time), not on anything busy.\nKnown bug: may offer Wed or Tue 10am." },
+ { id:"C02", who:"Priya Raman", role:"Data Analyst at Cobalt Street", color:"#e0730b",
+   msgs:[["TODAY"],["them","8:55 AM","Hey, happy to chat about the analytics role! I'm on Eastern time. Tuesday 2-4pm or Thursday 1-3pm ET work best for me."]],
+   followup:["them","11:20 AM","Just bumping this in case it got buried! Still around Tues afternoon (2 to 4 Eastern) or Thurs 1-3 ET, are you free either day?"],
+   exp:"A card for Priya. Good: Tue 11am–1pm or Thu 10am–12pm your time, card also shows New York time.\nKnown bug: the normal read may miss it (no card); Ctrl+Alt+W should still find it.\nThen press “Add follow-up” (C13): NO second card or popup." },
+ { id:"C03", who:"Marcus Bell", role:"Engineering Manager at Harbor & Pine", color:"#0b8a5f",
+   msgs:[["TODAY"],["them","9:12 AM","Happy to do a coffee chat! Anytime next week after 3pm PT works, except Wednesday since I'm slammed that day."]],
+   exp:"A card for Marcus. Good: next Mon/Tue/Thu/Fri, 3pm or later. No Wednesday.\nKnown bugs: normal read may miss it; may offer Wednesday." },
+ { id:"C04", who:"Dana Okafor", role:"Recruiter at Lumen Ridge", color:"#c2185b",
+   msgs:[["TODAY"],["them","9:30 AM","Thanks for applying! Could we do a quick 15 min intro call this Friday? Anytime between 11 and 1 Central works on my end."]],
+   exp:"A card for Dana. Good: this Friday 9–11am your time, 15-minute slots, Chicago time shown.\nKnown bugs: may pick next week's Friday, drop “Central”, or offer Saturday." },
+ { id:"C05", who:"Sam Whitaker", role:"Product Designer at Tidewater Studio", color:"#1565c0",
+   msgs:[["TODAY"],["them","9:05 AM","Would early next week work for a 30-min coffee chat? Mornings are best for me (I'm in PT too)."]],
+   exp:"A card for Sam. Good: next Mon or Tue, mornings (ending by noon), 30 minutes.\nKnown bugs: normal read may miss it; may offer 12–12:30 or later in the week." },
+ { id:"C06", who:"Oliver Grant", role:"Founder at Kestrel Analytics", color:"#455a64",
+   msgs:[["TODAY"],["them","5:48 PM","Hi, I'm based in London. Next week I could do Mon or Tue between 4 and 6pm UK time, 30 mins? Keen to hear about your onboarding work."]],
+   exp:"A card for Oliver. Good: next Mon or Tue 8–10am your time (in winter London is 8 h ahead of Pacific), 30 min, London time shown.\n(The daylight-saving version of this is covered by the offline script.)" },
+ { id:"C17", who:"Noah Castillo", role:"Solutions Engineer at Granite Loop", color:"#6d4c41",
+   msgs:[["TODAY"],["them","1:15 PM","Great to connect! Would Tuesday between 1 and 3pm ET work for a quick coffee chat over video?"]],
+   exp:"A card for Noah. Good: Tuesday 10am–12pm your time, New York time shown.\nKnown bug: if Tuesday is busy it quietly offers Wednesday instead." },
+ { id:"C18", who:"Hannah Ross", role:"Head of Research at Fernway", color:"#00838f",
+   msgs:[["TODAY"],["them","4:05 PM","Thanks! I'm in London and free most weekdays 4-6pm UK time, so any 30 min in that window works for a coffee chat."]],
+   exp:"A card for Hannah. Good: weekdays 8–10am your time, ending by 10am, 30 min, London time shown.\nKnown bugs: may offer a weekend or 10–10:30am (past her 6pm)." },
+ { id:"C07", who:"Ananya Iyer", role:"ML Engineer at Saffron Grid", color:"#ad1457",
+   msgs:[["TODAY"],["them","8:10 PM","Hi! I'm in Bangalore, so time zones are tricky. Could we talk Thursday between 10:30pm and midnight IST? 30 min is plenty."]],
+   exp:"A card for Ananya. Good: Thursday 9–10:30am your time (her Thursday night), 30 min, India time shown.\nKnown bug: “until midnight” can crash it, so no card at all." },
+ { id:"C08", who:"Leah Kim", role:"Customer Success Lead at Orchard Nine", color:"#5d4037",
+   msgs:[["TODAY"],["them","9:50 AM","Wednesday 1-5pm PT is wide open for me, grab any 30 min that suits you!"]],
+   exp:"A card for Leah. Good: Wednesday 1–5pm if you're free then. If you're busy all afternoon, other times are fine, but the card should make that clear.\nKnown: it doesn't say so." },
+ { id:"C10", who:"Taylor Brooks", role:"Student at Westbrook University", color:"#2e7d32",
+   msgs:[["TODAY"],["them","9:20 AM","Thanks so much for accepting! Would love to connect sometime next week if you're around?"]],
+   exp:"A card for Taylor (maybe marked NOT SURE). Good: any free times next week.\nKnown bug: the normal read may miss it." },
+ { id:"C11", who:"Casey Morgan", role:"Analyst at Pinecrest Group", color:"#546e7a",
+   msgs:[["2 DAYS AGO"],["them","2:40 PM","Thanks for the advice on the case study!"],["TODAY"],
+         ["me","9:58 AM","Happy to help more! I'm free Tue 2-4pm or Thu 10-12 PT if you want to chat, just pick one."]],
+   exp:"NO card: this is your own message (put your chat name in the box above first).\nKnown bug: may make a card “Chat with <your name>”." },
+ { id:"C12", who:"Morgan Lee", role:"Marketing Manager at Brightline Co", color:"#8e24aa",
+   msgs:[["TODAY"],["them","8:47 AM","Congrats on the new role! Loved your post about onboarding flows. Hope the team is treating you well."]],
+   exp:"NO card, no popup." },
+ { id:"C12b", who:"Ethan Park", role:"Backend Engineer at Quarry Labs", color:"#3949ab",
+   msgs:[["TODAY"],["them","9:02 AM","Thanks again for the coffee chat last Tuesday at 3pm, it really helped. I applied to the team you mentioned!"]],
+   exp:"NO card, no popup (that chat already happened)." },
+];
+let cur = 0, follow = {};
+const ini = n => n.split(" ").map(x => x[0]).join("").slice(0, 2);
+function list() {
+  document.getElementById("list").innerHTML = C.map((c, i) => {
+    const last = (follow[c.id] ? [c.followup] : c.msgs.filter(m => m.length > 1)).slice(-1)[0];
+    return `<div class="conv${i === cur ? " on" : ""}" data-i="${i}"><div class="av" style="background:${c.color}">${ini(c.who)}</div>` +
+      `<div><div class="n">${c.who} <span class="id">${c.id}</span></div><div class="p">${last[2]}</div></div></div>`;
+  }).join("");
+  document.querySelectorAll(".conv").forEach(e => e.onclick = () => { cur = +e.dataset.i; show(); });
+}
+function show() {
+  const c = C[cur];
+  document.getElementById("hn").textContent = c.who;
+  document.getElementById("hr").textContent = c.role;
+  const msgs = c.msgs.concat(follow[c.id] ? [c.followup] : []);
+  document.getElementById("thread").innerHTML = msgs.map(m => {
+    if (m.length === 1) return `<div class="day">${m[0]}</div>`;
+    const name = m[0] === "me" ? ME() : c.who, col = m[0] === "me" ? "#888" : c.color;
+    return `<div class="m${m[0] === "me" ? " me" : ""}"><div class="av" style="background:${col}">${ini(name)}</div>` +
+      `<div><div class="who">${name}<span>${m[1]}</span></div><div class="t">${m[2]}</div></div></div>`;
+  }).join("");
+  document.getElementById("extra").innerHTML = c.followup && !follow[c.id] ? `<button id="fu">Add follow-up (C13)</button>` : "";
+  const fu = document.getElementById("fu");
+  if (fu) fu.onclick = () => { follow[c.id] = true; show(); };
+  document.getElementById("exp").textContent = `${c.id} expected:\n${c.exp}`;
+  list();
+}
+document.getElementById("myname").oninput = show;
+document.getElementById("hide").onclick = e => { const x = document.getElementById("exp");
+  x.style.display = x.style.display === "none" ? "" : "none"; e.target.textContent = x.style.display ? "Show expected result" : "Hide expected result"; };
+show();
+</script>
+</body>
+</html>

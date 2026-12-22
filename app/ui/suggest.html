@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Suggestions</title><style>/*CSS*/
+.top{flex:none;display:flex;align-items:center;gap:10px}.top .sp{flex:1}
+#main{flex:1;overflow-y:auto;margin-top:12px;padding-right:4px}
+.item{border-top:1px solid #2a2a2a;padding:12px 0}
+.item .k{display:flex;gap:8px;align-items:center;margin-bottom:6px}.item .k .t{flex:1;font-size:14px;color:var(--ink)}
+.tag{font:10px var(--mono);letter-spacing:.08em;border:1px solid #3a3a3a;padding:2px 6px;color:var(--mid)}
+.tag.sch{border-color:#4da3ff;color:#4da3ff}.tag.unsure{border-color:#ffb84d;color:#ffb84d}
+.q{color:var(--mid);font-size:12px;margin:4px 0 8px}
+.times{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.times button.held{border-color:#5fd38d;color:#5fd38d}
+.reply{background:#000;border:1px solid #3a3a3a;padding:8px;font-size:13px;white-space:pre-wrap;margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.done{color:var(--mid);font-size:12px}.dim{opacity:.5}
+</style></head><body>
+<div class="top"><span class="k">SUGGESTIONS</span><span class="sp"></span><span class="info" style="color:var(--mid);font-size:12px">
+ From Autopilot. Nothing changes until you press a button.</span></div>
+<div id="main"><div id="list"></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify(body || {})})).json();
+let sig = "";
+const KIND = {schedule_request: "FIND A TIME", event: "EVENT", deadline: "DEADLINE", task: "TO-DO"};
+function btn(text, fn, cls) { const b = document.createElement("button"); b.textContent = text; if (cls) b.className = cls;
+  b.onclick = fn; return b; }
+function render(items) {
+  const s = JSON.stringify(items); if (s === sig) return; sig = s;
+  const L = $("list"); L.innerHTML = items.length ? "" :
+    '<div class="done">Nothing yet. When Autopilot sees someone asking to meet, a deadline or a promise, it shows up here.</div>';
+  for (const it of items) {
+    const d = it.details, el = document.createElement("div");
+    el.className = "item" + (it.status === "dismissed" ? " dim" : "");
+    const k = document.createElement("div"); k.className = "k";
+    const tag = document.createElement("span"); tag.className = "tag" + (it.kind === "schedule_request" ? " sch" : "");
+    tag.textContent = KIND[it.kind] || it.kind.toUpperCase();
+    const t = document.createElement("span"); t.className = "t";
+    t.textContent = it.title + (d.with && !it.title.toLowerCase().includes(d.with.toLowerCase()) ? " · " + d.with : "");
+    k.append(tag); if (d.sure === false) { const u = document.createElement("span"); u.className = "tag unsure"; u.textContent = "NOT SURE"; k.append(u); }
+    k.append(t);
+    const when = document.createElement("span"); when.className = "done"; when.textContent = it.ts.slice(5).replace("-", "/");
+    k.append(when); el.append(k);
+    if (d.quote) { const q = document.createElement("div"); q.className = "q";
+      q.textContent = "“" + d.quote + "” · " + (d.app || "").replace(/\.exe$/i, ""); el.append(q); }
+    const row = document.createElement("div"); row.className = "row";
+    if (it.kind === "schedule_request" && d.times) {
+      const tm = document.createElement("div"); tm.className = "times";
+      d.times.forEach((x, i) => tm.append(btn((d.held === i ? "✓ " : "Hold ") + x.label, async () => {
+        if (d.held != null) return;
+        const r = await post("/api/suggest/hold", {id: it.id, i}); if (!r.ok) alert(r.text); sig = ""; tick(); },
+        d.held === i ? "held" : "")));
+      el.append(tm);
+      const rp = document.createElement("div"); rp.className = "reply"; rp.textContent = d.reply || ""; el.append(rp);
+      row.append(btn("Copy reply", async e => { await navigator.clipboard.writeText(d.reply || "");
+        e.target.textContent = "Copied ✓"; setTimeout(() => e.target.textContent = "Copy reply", 1500); }));
+      for (const [label, up] of [["👍", true], ["👎", false]])
+        row.append(btn(label + (d.thumb === (up ? "up" : "down") ? " ✓" : ""), async () => {
+          await post("/api/habits/thumbs", {id: it.id, up}); sig = ""; tick(); }));
+    } else if (d.action) {
+      const st = it.action_status;
+      if (st === "waiting") {
+        row.append(btn("Approve", async () => { await post("/api/action", {id: d.action, decision: "approve"}); sig = ""; tick(); }, "yes"));
+      } else {
+        const x = document.createElement("span"); x.className = "done";
+        x.textContent = st === "done" ? "✓ Added" : st === "cancelled" ? "Cancelled" : st === "expired" ? "Expired" : st || "";
+        row.append(x);
+      }
+    }
+    if (it.status !== "dismissed" && d.held == null && !(d.action && it.action_status !== "waiting"))
+      row.append(btn(it.kind === "schedule_request" ? "Ignore" : "Cancel", async () => {
+        await post("/api/suggest/dismiss", {id: it.id}); sig = ""; tick(); }));
+    el.append(row); L.append(el);
+  }
+}
+async function tick() { try { render((await (await fetch("/api/suggest")).json()).items); } catch (e) {} }
+(async function loop() { await tick(); setTimeout(loop, 3000); })();
+</script></body></html>

@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>TEST Chat - Jordan</title><style>
+body{font:17px system-ui,sans-serif;background:#111;color:#eee;margin:0;display:flex;flex-direction:column;height:100vh}
+header{padding:14px 20px;background:#1d1d1d;font-weight:600}#log{flex:1;overflow:auto;padding:20px;max-width:760px}
+.m{margin:8px 0;padding:10px 14px;border-radius:14px;max-width:70%;width:fit-content}.them{background:#2b2b2b}
+.me{background:#1f5fbf;margin-left:auto}.who{font-size:12px;color:#aaa;margin-bottom:2px}
+footer{padding:14px 20px;background:#1d1d1d}button{font-size:15px;padding:8px 14px}
+</style></head><body>
+<header>TEST Chat with Jordan (fake person, for testing Autopilot)</header>
+<div id="log"></div>
+<footer><button id="go">Start the chat</button> <span id="hint" style="color:#aaa">Messages arrive one by one, like a real chat.</span></footer>
+<script>
+const msgs = [
+  ["them", "hey! long time no see"],
+  ["me", "haha yeah, been crazy busy"],
+  ["them", "are you free sometime this week to grab lunch? maybe an hour"],
+  ["me", "yeah for sure, let me check my calendar"],
+  ["them", "also don't forget the group project slides are due Monday at 9am"],
+  ["me", "ok I'll send you my part by Sunday night"],
+  ["them", "perfect. can you also send me that article you mentioned?"],
+];
+let i = 0;
+function add() {
+  if (i >= msgs.length) { document.getElementById("hint").textContent = "Done. Check the corner popup / Telegram."; return; }
+  const [who, text] = msgs[i++], d = document.createElement("div");
+  d.className = "m " + who; d.innerHTML = '<div class="who">' + (who === "me" ? "Me" : "Jordan") + "</div>";
+  d.append(text); document.getElementById("log").append(d); setTimeout(add, 4000);
+}
+document.getElementById("go").onclick = e => { e.target.disabled = true; add(); };
+if (location.hash === "#auto") document.getElementById("go").click();
+</script></body></html>

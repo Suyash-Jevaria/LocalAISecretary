@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Habits</title><style>/*CSS*/
+.top{flex:none;display:flex;align-items:center;gap:10px}.top .sp{flex:1}
+#main{flex:1;overflow-y:auto;margin-top:12px;padding-right:4px}
+h3{font:11px var(--mono);letter-spacing:.12em;color:var(--mid);margin:18px 0 6px}
+.h{border-top:1px solid #2a2a2a;padding:10px 0;display:flex;gap:10px;align-items:flex-start}
+.h .t{flex:1}.h .t div{font-size:14px;color:var(--ink)}.h .t small{color:var(--mid);font-size:12px}
+.h input{width:100%;box-sizing:border-box}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}.row input{flex:1}
+.info{color:var(--mid);font-size:12px}
+</style></head><body>
+<div class="top"><span class="k">HABITS</span><span class="sp"></span>
+ <span id="st" class="info"></span><button id="learn">Learn now</button></div>
+<div class="info" style="margin-top:6px">Learned from 3 months of your calendar, your PC time and your taps.
+ Only habits you keep are used when it suggests times.</div>
+<div id="main">
+ <h3>NEW — KEEP OR NOT?</h3><div id="proposed"></div>
+ <h3>KEPT (USED)</h3><div id="confirmed"></div>
+ <div class="row"><input id="add" placeholder="Tell it a habit, e.g. I don't do anything before 10am on weekends">
+  <button id="addb">Add</button></div>
+ <h3>SAID NO TO</h3><div id="rejected"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify(body || {})})).json();
+let sig = "", editing = null;
+function btn(text, fn, cls) { const b = document.createElement("button"); b.textContent = text; if (cls) b.className = cls;
+  b.onclick = fn; return b; }
+async function act(a, body) { const r = await post("/api/habits/" + a, body); if (!r.ok) alert(r.error); sig = ""; tick(); }
+function row(h) {
+  const el = document.createElement("div"); el.className = "h";
+  const t = document.createElement("div"); t.className = "t";
+  if (editing === h.id) {
+    const i = document.createElement("input"); i.value = h.text; t.append(i);
+    el.append(t, btn("Save", () => { editing = null; act("edit", {id: h.id, text: i.value}); }, "yes"),
+              btn("Back", () => { editing = null; sig = ""; tick(); }));
+    return el;
+  }
+  const d = document.createElement("div"); d.textContent = h.text; t.append(d);
+  if (h.evidence) { const s = document.createElement("small"); s.textContent = h.evidence; t.append(s); }
+  el.append(t);
+  if (h.status === "proposed") el.append(btn("✓ Keep", () => act("decide", {id: h.id, keep: true}), "yes"),
+                                         btn("✕ Wrong", () => act("decide", {id: h.id, keep: false})));
+  if (h.status !== "rejected") el.append(btn("Edit", () => { editing = h.id; sig = ""; tick(); }));
+  if (h.status === "rejected") el.append(btn("Keep after all", () => act("decide", {id: h.id, keep: true})));
+  el.append(btn("Remove", () => act("remove", {id: h.id})));
+  return el;
+}
+function render(d) {
+  const s = d.state;
+  $("st").textContent = (s.status !== "idle" ? s.status + "… " : "") + (s.last ? "Last learned " + s.last : "Not learned yet") +
+    (s.detail ? " (" + s.detail + ")" : "") + " · " + d.taps + " taps";
+  $("learn").disabled = s.status !== "idle";
+  const k = JSON.stringify([d.habits, editing]); if (k === sig) return; sig = k;
+  for (const st of ["proposed", "confirmed", "rejected"]) {
+    const L = $(st), hs = d.habits.filter(h => h.status === st); L.innerHTML = "";
+    if (!hs.length) L.innerHTML = '<div class="info">' + (st === "proposed" ? "Nothing new." : "None yet.") + "</div>";
+    hs.forEach(h => L.append(row(h)));
+  }
+}
+$("learn").onclick = () => act("learn");
+$("addb").onclick = async () => { const v = $("add").value.trim(); if (!v) return;
+  $("addb").disabled = true; await act("add", {text: v}); $("add").value = ""; $("addb").disabled = false; };
+async function tick() { try { render(await (await fetch("/api/habits")).json()); } catch (e) {} }
+(async function loop() { await tick(); setTimeout(loop, 3000); })();
+</script></body></html>

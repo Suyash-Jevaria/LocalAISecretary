@@ -1,0 +1,15 @@
+# ---- private: never commit ----
+data/
+demo-data/
+launch/
+logs/
+*.env
+.env*
+config.json
+
+# ---- big local files (model and llama.cpp, ~37 GB) ----
+ai/
+
+# ---- generated ----
+__pycache__/
+*.pyc
