@@ -15,8 +15,9 @@ import urllib.request
 import zipfile
 
 from . import config, engine, google, llm, telegram, vault
+from . import download as download_file
 
-STATE = {"status": "idle", "file": "", "done": 0, "total": 0, "speed": 0, "error": ""}   # idle|downloading|checking|unpacking|paused|error|done
+STATE = {"status": "idle", "file": "", "done": 0, "total": 0, "speed": 0, "error": "", "note": ""}   # idle|downloading|checking|unpacking|paused|error|done
 _stop = threading.Event()
 _lock = threading.Lock()
 TMP = os.path.join(config.AI, "download")
@@ -26,13 +27,12 @@ _seen = {"t": 0.0, "pc": None}
 PAIR = {"token": "", "code": "", "bot": ""}
 
 
-class Paused(Exception):
-    pass
+Paused = download_file.Paused
 
 
 def files(model, vision):
     m = engine.MODELS[model]
-    out = [] if engine.has_engine() else [{**f, "path": os.path.join(TMP, f["name"])} for f in engine.ENGINE_FILES]
+    out = [] if engine.has_engine() and not engine.wrong_engine() else [{**f, "path": os.path.join(TMP, f["name"])} for f in engine.engine_files()]
     out += m["files"] + ([m["vision"]] if vision and m["vision"] else [])
     return out
 
@@ -45,7 +45,7 @@ def _size(path):
 
 
 def _got(f):
-    return min(f["size"], _size(f["path"]) or _size(f["path"] + ".part"))
+    return download_file.got(f["path"], f["size"])
 
 
 def pc():
@@ -54,17 +54,23 @@ def pc():
         return _seen["pc"]
     card, ram = engine.gpu(), engine.ram_gb()
     free = shutil.disk_usage(config.ROOT).free
+    broken = bool(card and card.get("guess"))              # Windows has the card, but NVIDIA's driver doesn't answer
+    small = bool(card and card["total"] < engine.SMALL_MIB)
+    other = "" if card else engine.other_card()
     drv = int(re.match(r"\d+", card["driver"]).group()) if card and re.match(r"\d+", card["driver"]) else 0
     checks = [
-        {"name": "Graphics card", "ok": bool(card and card["total"] >= 5500),
-         "text": " + ".join(f"{c['name']}, {round(c['total'] / 1024)} GB" for c in (engine.pair() or [card])) if card else "No NVIDIA card found. Orbitary needs one with 6 GB or more."},
-        {"name": "NVIDIA driver", "ok": drv >= MIN_DRIVER,
-         "text": f"Version {card['driver']}" + ("" if drv >= MIN_DRIVER else f". Update it: {MIN_DRIVER} or newer is needed.") if card else "Not found"},
+        {"name": "Graphics card", "ok": bool(card and not small),
+         "text": " + ".join(f"{c['name']}, {round(c['total'] / 1024)} GB" for c in (engine.pair() or [card])) + (". Works, but 6 GB or more is faster." if small else "") if card
+         else (f"{other}. " if other else "") + "No NVIDIA card, so answers will be slow."},
+        *([{"name": "NVIDIA driver", "ok": drv >= MIN_DRIVER and not broken,
+            "text": "It isn't answering. Update it from nvidia.com, then restart your PC." if broken else
+            f"Version {card['driver']}" + ("" if drv >= MIN_DRIVER else f". Update it: {MIN_DRIVER} or newer is needed.")}] if card else []),
         {"name": "Memory (RAM)", "ok": ram >= engine.MODELS["light"]["ram_gb"],
          "text": f"{ram:.0f} GB" + ("" if ram >= engine.MODELS["full"]["ram_gb"] else ". The Full model needs 16 GB.")},
         {"name": "Free disk space", "ok": free > 6 * 10**9, "text": f"{free / 1e9:.0f} GB"},
     ]
-    _seen.update(t=time.time(), pc={"checks": checks, "recommended": engine.recommend(card, ram), "free": free})
+    _seen.update(t=time.time(), pc={"checks": checks, "recommended": engine.recommend(card, ram), "free": free,
+                                       "warn": {k: engine.warning(k, card, ram) for k in engine.MODELS}})
     return _seen["pc"]
 
 
@@ -75,11 +81,12 @@ def state():
         fs = files(k, False)
         models.append({"id": k, "title": m["title"], "model": m["model"], "about": m["about"], "license": m["license"],
                        "size": sum(f["size"] for f in fs), "left": sum(f["size"] - _got(f) for f in fs),
-                       "have": engine.has_engine() and engine.has_model(k), "recommended": k == p["recommended"],
+                       "have": engine.has_engine() and engine.has_model(k), "warn": p["warn"][k], "recommended": k == p["recommended"],
                        "vision": {"size": m["vision"]["size"], "have": engine._have(m["vision"])} if m["vision"] else None})
     return {"checks": p["checks"], "models": models, "chosen": engine.chosen(), "installed": engine.installed(), "job": dict(STATE),
             "ai": {"status": llm.STATE["status"], "detail": llm.STATE["detail"]}, "google": google.status(),
-            "telegram": {"connected": telegram.configured(), "bot": PAIR["bot"], "code": PAIR["code"]}, "redirect": google.REDIRECT, "startup": startup()}
+            "telegram": {"connected": telegram.configured(), "bot": PAIR["bot"], "code": PAIR["code"]}, "redirect": google.REDIRECT, "startup": startup(),
+            "resume": bool(config.settings().get("download"))}
 
 
 # ---------------------------------------------------------------- downloading
@@ -101,48 +108,17 @@ def fetch(f, base=0):
     part = f["path"] + ".part"
     if _size(f["path"]) == f["size"]:
         return
-    os.makedirs(os.path.dirname(f["path"]), exist_ok=True)
-    fails = 0
-    while _size(part) < f["size"]:
-        have = _size(part)
-        STATE.update(status="downloading", file=f["name"], done=base + have)
-        try:
-            req = urllib.request.Request(f["url"], headers={"User-Agent": "orbitary-setup", **({"Range": f"bytes={have}-"} if have else {})})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                if have and r.status != 206:                # the server started over: so do we
-                    have = 0
-                with open(part, "ab" if have else "wb") as out:
-                    t, n = time.time(), 0
-                    while chunk := r.read(1 << 20):
-                        if _stop.is_set():
-                            raise Paused()
-                        out.write(chunk)
-                        have += len(chunk)
-                        n += len(chunk)
-                        fails = 0
-                        if have > f["size"]:
-                            break
-                        STATE["done"] = base + have
-                        if time.time() - t > 2:
-                            STATE["speed"], t, n = int(n / (time.time() - t)), time.time(), 0
-        except Paused:
-            raise
-        except (OSError, urllib.error.URLError) as e:
-            if getattr(e, "errno", None) == 28:
-                raise RuntimeError("The disk is full. Free some space and press Download again.") from None
-            fails += 1
-            config.log("setup: download interrupted:", type(e).__name__, f["name"])
-            if fails > 6 or getattr(e, "code", 0) in (401, 403, 404):
-                raise RuntimeError(f"Couldn't download {f['name']}. Check your internet and press Download again to carry on.") from None
-            if _stop.wait(min(30, 2 ** fails)):
-                raise Paused() from None
-        if have > f["size"]:
-            break
-    STATE.update(status="checking", speed=0)
+
+    def report(done, speed, note):
+        STATE.update(done=base + done, speed=speed, note=note)
+    STATE.update(status="downloading", file=f["name"], done=base + download_file.got(f["path"], f["size"]))
+    download_file.fetch(f["url"], f["size"], f["path"], _stop, report, config.log)
+    STATE.update(status="checking", speed=0, note="")
     if _size(part) != f["size"] or _hash(part) != f["sha"]:
-        os.remove(part)
+        download_file.forget(f["path"])
         raise RuntimeError(f"{f['name']} didn't match its checksum, so it was deleted. Press Download to get it again.")
     os.replace(part, f["path"])
+    download_file.forget(f["path"])
 
 
 def _unpack():
@@ -150,7 +126,9 @@ def _unpack():
     STATE.update(status="unpacking", file="llama.cpp")
     dest = os.path.dirname(config.LLAMA_EXE)
     os.makedirs(dest, exist_ok=True)
-    zips = [os.path.join(TMP, f["name"]) for f in engine.ENGINE_FILES]
+    zips = [os.path.join(TMP, f["name"]) for f in engine.engine_files()]
+    if engine.wrong_engine():                                     # an NVIDIA card was added: the old engine makes room
+        llm.stop()
     for z in zips:
         with zipfile.ZipFile(z) as zf:
             for i in zf.infolist():
@@ -172,16 +150,17 @@ def _run(model, vision):
             fetch(f, base)
             base += f["size"]
             STATE["done"] = base
-        if not engine.has_engine():
+        if not engine.has_engine() or engine.wrong_engine():
             _unpack()
-        STATE.update(status="done", file="", speed=0)
+        STATE.update(status="done", file="", speed=0, note="")
+        config.save_setting("download", None)
         config.log("setup: downloads finished")
         use(model)
     except Paused:
-        STATE.update(status="paused", speed=0)
+        STATE.update(status="paused", speed=0, note="")
     except Exception as e:
         config.log("setup: failed:", type(e).__name__, e)
-        STATE.update(status="error", error=str(e) if isinstance(e, RuntimeError) else f"Something went wrong: {e}", speed=0)
+        STATE.update(status="error", error=str(e) if isinstance(e, RuntimeError) else f"Something went wrong: {e}", speed=0, note="")
 
 
 def download(model, vision=False):
@@ -194,8 +173,26 @@ def download(model, vision=False):
         if STATE["status"] in ("downloading", "checking", "unpacking"):
             return
         _stop.clear()
-        STATE.update(status="downloading", error="", file="")
+        STATE.update(status="downloading", error="", file="", note="")
+    config.save_setting("download", {"model": model, "vision": bool(vision), "paused": False})      # carries on after a restart
     threading.Thread(target=_run, args=(model, vision), daemon=True).start()
+
+
+def carry_on():
+    """At the start: a download that was running when Orbitary closed goes on by itself. A paused one stays paused."""
+    job = config.settings().get("download")
+    if not isinstance(job, dict) or job.get("model") not in engine.MODELS or config.DEMO:
+        return
+    model, vision = job["model"], bool(job.get("vision"))
+    todo = files(model, vision)
+    STATE.update(total=sum(f["size"] for f in todo), done=sum(_got(f) for f in todo))
+    if job.get("paused"):
+        STATE["status"] = "paused"
+        return
+    try:
+        download(model, vision)
+    except ValueError as e:
+        STATE.update(status="error", error=str(e))
 
 
 def use(model):
@@ -285,8 +282,14 @@ def act(body):
     do = body.get("do")
     if do == "download":
         download(str(body.get("model")), bool(body.get("vision")))
+    elif do == "resume":                                          # the same download as before, also after a restart
+        job = config.settings().get("download") or {}
+        download(str(job.get("model")), bool(job.get("vision")))
     elif do == "pause":
         _stop.set()
+        job = config.settings().get("download")
+        if job:
+            config.save_setting("download", {**job, "paused": True})
     elif do == "use":
         use(str(body.get("model")))
     elif do == "google_key":

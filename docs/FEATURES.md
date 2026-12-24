@@ -62,7 +62,7 @@ The status at the top right shows Qwen4's state: **Ready**, **Starting**. Press 
 - One conversation in the app and on Telegram. It remembers what you tell it.
 - It can use: your **Calendar**, **Gmail** and **Canvas** (reading), **web search** and reading web pages (recipes come back as ingredients and steps), your **to-dos and notes**, your **People**, your **research briefs** and **Library** files, and a search of **all your old chats**.
 - Asking for a change (add an event, send an email, text someone) makes an **Approve** card. Nothing happens until you press it.
-- **Think** level: Off, Low (recommended), High or Extra high. Higher is better at hard questions and slower.
+- **Think** level: Off (where it starts), Low, High or Extra high. Higher is better at hard questions and slower.
 - The line above the message box shows how fast Qwen4 is reading and writing.
 
 ## 🟠 Email

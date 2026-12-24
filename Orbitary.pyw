@@ -30,19 +30,21 @@ def home():
 
 
 def show_running():
-    """Started again (the taskbar icon, the desktop shortcut) while it's running: bring the running app's window back."""
+    """Started again (the taskbar icon, the desktop shortcut) while it's running: bring the running app's window back.
+    It may still be opening, so give it a minute. Never open anything else: that put a web browser on the screen."""
+    req = urllib.request.Request(config.APP_URL + "/api/open", data=b'{"page": "/today", "again": true}', method="POST",
+                                 headers={"Content-Type": "application/json"})
     try:
-        req = urllib.request.Request(config.APP_URL + "/api/open", data=b'{"page": "/today"}', method="POST",
-                                     headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=5).read()
-    except Exception:
-        open_window()
+        urllib.request.urlopen(req, timeout=60).read()
+    except Exception as e:
+        config.log("the running Orbitary didn't answer:", type(e).__name__)
 
 
 def start_workers():
     from app import agent, hotkeys, llm, research, schedule, telegram
     agent.expire_short_term()
-    from app import imagegen
+    from app import engine, imagegen
+    engine.new_version()
     imagegen.cleanup()                                                # an image program left over from a crash
     threading.Thread(target=llm.start, daemon=True).start()
     threading.Thread(target=telegram.worker, daemon=True).start()     # chat + approvals from the phone
@@ -73,6 +75,8 @@ def main():
     if already_running():
         show_running()
         return
+    from app import net
+    net.setup()                                                       # before anything goes online
     from app import jobs
     if config.DEMO:
         from app import demo
@@ -81,11 +85,16 @@ def main():
     if config.DEMO:
         demo.start()
     from app import agent, llm, server, window
+    app_window = window.webview_ok()
+    window.MAIN["starting"] = app_window                              # anything that wants a window now waits for this one
     srv = server.serve()
     config.log("app started")
     if not config.DEMO:                                               # the demo shows the pages, nothing runs in the background
         start_workers()
-    if window.webview_ok():                                           # one real app window (one taskbar icon)
+        from app import setup, update
+        threading.Thread(target=setup.carry_on, daemon=True).start()  # a download that was running when it closed
+        threading.Thread(target=update.worker, daemon=True).start()   # looks for a new version once a day
+    if app_window:                                                    # one real app window (one taskbar icon)
         def quit_watch():
             server.wait_for_quit()
             window.close_main()
@@ -95,7 +104,7 @@ def main():
                             minimized="--minimized" in sys.argv)      # runs until Quit; minimized when it starts with the PC
         except Exception as e:
             config.log("window: app window failed, using Chrome:", type(e).__name__, e)
-            window.MAIN["win"] = None
+            window.MAIN.update(win=None, starting=False)
             open_window()
         server.wait_for_quit()
     else:

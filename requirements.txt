@@ -1,3 +1,4 @@
 pywebview==6.2.1
 pypdf==7.3.0
 msvc-runtime==14.51.36231
+truststore==0.10.5

@@ -2,9 +2,11 @@
 import json
 import os
 import sys
+import threading
 import time
 from datetime import datetime
 
+VERSION = "5.1"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO = "--demo" in sys.argv or os.environ.get("ORBITARY_DEMO") == "1"   # made-up data, nothing real (app/demo.py)
 DATA = os.path.join(ROOT, "demo-data" if DEMO else "data")
@@ -37,13 +39,13 @@ def vision_ready():
 
 LEVELS = ["off", "low", "high", "xhigh"]
 LEVEL_NAMES = {"off": "Off", "low": "Low", "high": "High", "xhigh": "Extra high"}
-LEVEL_HELP = {"off": "No thinking. Fastest replies; weakest at tricky questions.",
-              "low": "A short think first. Recommended.",
+LEVEL_HELP = {"off": "No thinking. Fastest replies. Fine for most things.",
+              "low": "A short think first. Better at tricky questions, a bit slower.",
               "high": "Thinks longer. Better at hard questions and planning; slower.",
               "xhigh": "Thinks as long as it needs. Best answers; can take a minute or more."}
 THINK_HEADROOM = {"off": 0, "low": 1500, "high": 4000, "xhigh": 8000}
 
-DEFAULTS = {"reasoning": "low", "image_mode": False, "tz_label": time.tzname[time.daylight], "home_airports": "not set (ask the user)"}
+DEFAULTS = {"reasoning": "off", "image_mode": False, "tz_label": time.tzname[time.daylight], "home_airports": "not set (ask the user)"}
 
 
 def settings():
@@ -54,13 +56,17 @@ def settings():
         return dict(DEFAULTS)
 
 
+_saving = threading.Lock()
+
+
 def save_setting(key, value):
-    s = settings()
-    s[key] = value
-    tmp = SETTINGS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, SETTINGS_FILE)
+    with _saving:                                          # the download and the AI both save things while they run
+        s = settings()
+        s[key] = value
+        tmp = SETTINGS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(s, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, SETTINGS_FILE)
 
 
 def now():

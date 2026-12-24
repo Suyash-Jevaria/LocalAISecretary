@@ -17,7 +17,7 @@ let st = null, scr = "", past = [], pick = null, drawn = "", demo = false, menu 
 // ---- the order: two big sells, your PC, the download, things to try while it runs, the download again if it was skipped
 const PRACTICE = ["email", "people", "ask"], FLOW = ["sell", "private", "pc", "ai", ...PRACTICE, "google", "phone", "startup", "again", "end"];
 const flow = () => demo || menu ? ["sell", "private", ...PRACTICE, "end"] : FLOW;
-const going = () => st.installed || BUSY.includes(st.job.status) || st.job.status === "paused";
+const going = () => st.installed || st.job.status === "error" && st.resume || BUSY.includes(st.job.status) || st.job.status === "paused";
 function fwd() { if (past.includes("menu") && !menu) return go("menu"); const f = flow(); let i = f.indexOf(scr) + 1; if (f[i] === "again" && going()) i++; go(f[i]); }
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
 
@@ -78,7 +78,7 @@ const S = {
     const cur = () => st.models.find(m => m.id === pick), vis = () => box.checked && !lab.hidden, need = m => !m.have || vis();
     const upd = () => { const m = cur(); l.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.m === pick); b.setAttribute("aria-pressed", b.dataset.m === pick); }); lab.hidden = !m.vision || m.vision.have; if (m.vision) lab.lastChild.textContent = "Also understand pictures (" + gb(m.vision.size) + " more)";
       ok.textContent = need(m) ? "Download " + gb((m.have ? 0 : m.left) + (vis() ? m.vision.size : 0)) : "Use this one"; ok.hidden = BUSY.includes(st.job.status); later.textContent = ok.hidden ? "Next" : "Skip for now"; later.className = ok.hidden ? "go" : ""; later.hidden = past.includes("menu"); };
-    for (const m of st.models) { const b = btn("", () => { pick = m.id; upd(); }); b.dataset.m = m.id; b.append(el("b", "", m.title + ": " + m.model.split(" (")[0]), el("em", "", m.id === st.chosen ? "In use" : m.recommended ? "Best for your PC" : ""), el("span", "", m.about + " " + (m.have ? "Downloaded." : gb(m.size) + "."))); l.append(b); }
+    for (const m of st.models) { const b = btn("", () => { pick = m.id; upd(); }); b.dataset.m = m.id; b.append(el("b", "", m.title + ": " + m.model.split(" (")[0]), el("em", "", m.id === st.chosen ? "In use" : m.recommended ? "Best for your PC" : ""), el("span", "", m.about + " " + (m.have ? "Downloaded." : gb(m.size) + ".")), ...(m.warn ? [el("span", "warn", m.warn)] : [])); l.append(b); }
     box.onchange = upd; show(l, lab, btns(ok, later), fine(BUSY.includes(st.job.status) ? "A download is running. You can see it below." : "Made by: " + st.models.map(m => m.model).join(" and ") + ". Both Apache 2.0.")); upd(); },
   google() { head(st.google.connected ? "Google is connected" : "Connect Google?", st.google.connected ? st.google.email : "So it can see your calendar and email. Google asks you to make your own free key, which takes about 10 minutes.");
     show(btns(...(st.google.connected ? [btn("Next", () => go("phone"), true)] : [btn(st.google.has_client ? "Sign in" : "Connect Google", () => go(st.google.has_client ? "g5" : "g1"), true), btn("Skip for now", () => go("phone"))]))); },
@@ -106,12 +106,12 @@ const S = {
     head(ready ? "You're all set" : j === "error" ? "The download stopped" : BUSY.includes(j) || j === "paused" ? "Almost there" : "Come back when you're ready", ready ? "Open it, and leave it running while you work. It speaks up when it notices something." : j === "error" ? st.job.error : BUSY.includes(j) ? "The AI is still downloading. Keep this window open. It continues by itself." : j === "paused" ? "The download is paused." : "Orbitary needs its AI to work. You can look around first and download it later in Settings.");
     show(btns(...(ready ? [btn("Open Orbitary", () => { location.href = "/?tips"; }, true)] : BUSY.includes(j) ? [btn("Look around while you wait", () => { location.href = "/?tips"; }, true)] : [btn(j === "paused" ? "Carry on" : j === "error" ? "Try again" : "Get the AI", b => { if (j === "paused" || j === "error") resume(b); else go("again"); }, true), btn("Look around", () => { location.href = "/?tips"; })]))); },
   menu() { head("What do you want to change?", ""); const l = el("div", "pick"), row = (t, s, to) => { const b = btn("", () => go(to)); b.append(el("b", "", t), el("em", "", s)); l.append(b); };
-    row("The AI", (st.models.find(m => m.id === st.chosen) || {}).title || "", "ai"); row("Google", st.google.connected ? "Connected" : "Not connected", "google"); row("Phone", st.telegram.connected ? "Connected" : "Not connected", "phone"); row("Start with my PC", st.startup ? "On" : "Off", "startup"); show(l, btns(btn("Try the walkthrough", () => { fly(() => { menu = true; past = []; scr = ""; go("sell"); }); }))); },
+    if (st.job.status !== "idle" && st.job.status !== "done") $("dl").hidden = false; row("The AI", (st.models.find(m => m.id === st.chosen) || {}).title || "", "ai"); row("Google", st.google.connected ? "Connected" : "Not connected", "google"); row("Phone", st.telegram.connected ? "Connected" : "Not connected", "phone"); row("Start with my PC", st.startup ? "On" : "Off", "startup"); show(l, btns(btn("Try the walkthrough", () => { fly(() => { menu = true; past = []; scr = ""; go("sell"); }); }))); },
 };
-let last = null; const resume = b => act({do:"download", ...(last || {model: pick || (st.models.find(m => m.left < m.size && !m.have) || st.models.find(m => m.recommended)).id, vision:false})}, b);
+let last = null; const resume = b => act(st.resume && !last ? {do:"resume"} : {do:"download", ...(last || {model: pick || (st.models.find(m => m.left < m.size && !m.have) || st.models.find(m => m.recommended)).id, vision:false})}, b);
 function bar() {
-  const j = st.job, on = BUSY.includes(j.status), p = j.total ? 100 * j.done / j.total : 0; $("dl").hidden = !on && j.status !== "paused"; $("pause").hidden = !(on && j.status !== "unpacking") && j.status !== "paused"; $("pause").textContent = on ? "Pause" : "Carry on"; $("fill").style.width = p + "%";
-  $("dltext").textContent = j.status === "checking" ? "Checking the download (" + j.speed + "%)" : j.status === "unpacking" ? "Unpacking" : "AI: " + Math.floor(p) + "%, " + gb(j.done) + " of " + gb(j.total) + (j.status === "paused" ? ", paused" : j.speed > 0 ? ", about " + Math.max(1, Math.round((j.total - j.done) / j.speed / 60)) + " min left" : "");
+  const j = st.job, on = BUSY.includes(j.status), p = j.total ? 100 * j.done / j.total : 0; const off = j.status === "error" && st.resume; $("dl").hidden = !on && j.status !== "paused" && !off; $("pause").hidden = !(on && j.status !== "unpacking") && j.status !== "paused" && !off; $("pause").textContent = on ? "Pause" : off ? "Try again" : "Carry on"; $("fill").style.width = p + "%";
+  $("dltext").textContent = j.status === "checking" ? "Checking the download (" + j.speed + "%)" : j.status === "unpacking" ? "Unpacking" : "AI: " + Math.floor(p) + "%, " + gb(j.done) + " of " + gb(j.total) + (j.status === "paused" ? ", paused" : off ? ", stopped" : j.note ? ". Trying again: " + j.note : j.speed > 0 ? ", about " + Math.max(1, Math.round((j.total - j.done) / j.speed / 60)) + " min left" : "");
   $("leave").hidden = !st.installed; }
 // screens that show something that can change on its own are drawn again when it does (never while someone is typing)
 const sig = () => JSON.stringify(scr === "end" ? [st.installed, st.job.status, st.job.error] : scr === "g5" || scr === "google" ? [st.google] : scr === "ai" || scr === "again" ? [BUSY.includes(st.job.status), st.chosen, st.models.map(m => m.have)] : 0);
@@ -121,7 +121,7 @@ new MutationObserver(fit).observe($("scene"), {childList: true, subtree: true, a
 new ResizeObserver(fit).observe($("scene").parentElement);
 $("back").onclick = () => { if (past.length) go(past.pop(), true); };
 $("next").onclick = fwd;
-$("pause").onclick = e => st.job.status === "paused" ? resume(e.target) : act({do:"pause"}, e.target);
+$("pause").onclick = e => st.job.status === "paused" || st.job.status === "error" ? resume(e.target) : act({do:"pause"}, e.target);
 $("jump").onclick = () => go("ai");
 $("leave").onclick = () => { location.href = "/"; };
 // every start begins here until the AI is installed. The opening is skipped when Windows is set to show fewer animations
@@ -130,7 +130,7 @@ function fly(then) { if (matchMedia("(prefers-reduced-motion:reduce)").matches) 
 let first = true; try { first = !sessionStorage.getItem("seen"); sessionStorage.setItem("seen", "1"); } catch (e) {}
 let opened = false;
 (async function poll() { try { st = await (await fetch("/api/setup")).json(); if (st.demo) demo = true; bar();
-  if (!opened) { opened = true; if (first && (demo || !st.installed)) fly(); }
+  if (!opened) { opened = true; if (first && (demo || !st.installed) && !going()) fly(); }
   if (flying) return setTimeout(poll, 150);
-  if (!scr) { const at = keep("at"); go(demo ? "sell" : st.installed ? "menu" : first && st.job.status === "idle" || !at || ["sell", "private", "pc"].includes(at) ? "sell" : st.job.status === "idle" ? "ai" : FLOW.includes(at) ? at : "end"); } else if (sig() !== drawn && !(document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.value)) draw(); } catch (e) {} setTimeout(poll, 1000); })();
+  if (!scr) { const at = keep("at"); go(demo ? "sell" : st.installed ? "menu" : going() ? (["sell", "private", "pc", "ai", "again"].includes(at) || !FLOW.includes(at) ? "end" : at) : first && st.job.status === "idle" || !at || ["sell", "private", "pc"].includes(at) ? "sell" : st.job.status === "idle" ? "ai" : FLOW.includes(at) ? at : "end"); } else if (sig() !== drawn && !(document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.value)) draw(); } catch (e) {} setTimeout(poll, 1000); })();
 </script></body></html>

@@ -4,11 +4,11 @@
 
 <p align="center"><b>Orbitary is an open source agent harness that turns a local AI model into your personal assistant.</b><br>It handles your calendar, email, classes, people, research, reminders and to-dos, all from your own graphics card.<br>No AI account, no subscription. It notices things for you, and <b>asks before it changes your calendar or sends anything</b>.</p>
 
-<p align="center"><b><a href="../../archive/refs/heads/main.zip">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
+<p align="center"><b><a href="../../releases/latest/download/Orbitary-Setup.exe">Download</a></b> · <a href="#install">Install</a> · <a href="#everything-it-does">Everything it does</a> · <a href="docs/FEATURES.md">Features with pictures</a> · <a href="docs/GUIDE.md">Guide</a></p>
 
 https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 
-**Version 5.0** · Windows 10/11 · one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
+**Version 5.1** · Windows 10/11 · best with one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
 **Light:** 8 GB of RAM, 3.5 GB download · **Full:** 16 GB of RAM, 24 GB download
 
 <img src="docs/img/home.png" alt="Home: a black hole with your pages orbiting it, and what needs you today. Made-up data." width="100%">
@@ -77,11 +77,16 @@ Connect your school's Canvas in **Settings → Canvas** with your school's addre
 
 ## Install
 
-One download, then pick your AI model. You don't need to install Python or an AI engine yourself.
+One file. Python and everything else the app needs is inside.
 
-1. **[Download Orbitary](../../archive/refs/heads/main.zip)** and unzip it: right-click the file and choose **Extract All**.
-2. Double-click **`Install.bat`**. It gets everything the app needs, puts **Orbitary** on your desktop and opens it. If Windows shows a blue warning, press **More info**, then **Run anyway**. It appears because the file is new and unsigned.
-3. **Pick a model and press Download.** The AI engine comes with it. You can try the app with made-up data while you wait, and pause or carry on later.
+1. **[Download Orbitary-Setup.exe](../../releases/latest/download/Orbitary-Setup.exe)** and open it. It installs to `Documents\Orbitary`, puts **Orbitary** on your desktop and opens it. If Windows shows a blue warning, press **More info**, then **Run anyway**. It appears because the file is new and unsigned.
+2. **Pick a model and press Download.** The AI engine comes with it. You can try the app with made-up data while you wait. If you close Orbitary or the internet drops, the download carries on where it stopped.
+
+The first start takes a few minutes, because the AI reads its instructions once. Later starts are much quicker.
+
+**Updating:** Orbitary tells you when there's a new version. Press **Update** in **Settings**. Your AI, chats and settings stay. From version 5.0, open the new `Orbitary-Setup.exe` once: it finds your Orbitary and updates it.
+
+If OneDrive backs up your Documents, Orbitary goes to `Orbitary` in your user folder instead, so OneDrive doesn't try to upload the AI. **Settings > Setup** shows the folder.
 
 | Model | Download, engine included | RAM | Best for |
 |---|---|---|---|
@@ -94,11 +99,15 @@ Google, Telegram and Canvas are optional. Setup walks you through Google and Tel
 
 - **One NVIDIA card with 6 GB or more:** yes. It picks its settings for your card, and asks for less memory by itself if something doesn't fit.
 - **Two NVIDIA cards with 6 GB or more each:** yes. Full uses both together, which is the setup it was built on. If they can't load it together, it falls back to one. A card with 10 GB or more has enough room alone, so it's used by itself.
-- **Not supported:** NVIDIA cards under 6 GB, AMD or Intel graphics, Mac and Linux.
+- **An NVIDIA card with 4 GB:** yes. Full works with 32 GB of RAM, slower than on a bigger card. With less RAM, pick Light.
+- **No NVIDIA card:** it uses Intel or AMD graphics, or the processor alone. Answers are slow, so start with Light.
+- **Not supported:** Mac and Linux.
 
-You also need Windows 10 or 11 and an NVIDIA driver from 2024 or later. Setup checks your PC before you download anything big.
+You also need Windows 10 or 11, and for NVIDIA cards a driver from 2024 or later. Setup checks your PC before you download anything big.
 
-**Just looking?** Run `Install.bat --demo` to open the whole app with made-up data. It needs no graphics card, accounts or AI download.
+**Prefer to see the code run?** [Download the ZIP](../../archive/refs/heads/main.zip), extract it and double-click `Install.bat`.
+
+**Just looking?** Run `Install.bat --demo` in Orbitary's folder to open the whole app with made-up data. It needs no graphics card, accounts or AI download.
 
 ## How it works
 
@@ -121,17 +130,18 @@ flowchart LR
 
 - Your chats, notes, people and email summaries stay in `data\` on your PC. Keys are encrypted for your Windows account.
 - Nothing is sent to an AI service. Google, Canvas and Telegram see only what you connect, and web research visits the sites it reads.
+- Once a day it asks GitHub which version is the newest. It sends nothing about you, and installs nothing until you press **Update**.
 - Autopilot keeps no screenshots, and skips password, banking, sign-in and private windows. Pause it or turn it off any time.
 
 ## Good to know
 
 - Google asks you to make your own free key, which takes about 10 minutes. While that key is in "Testing", Google signs you out every 7 days.
 - AI makes mistakes. Read a card before you approve it.
-- To remove Orbitary, turn off **Start with my PC** if you use it, then delete its folder and the desktop shortcut.
+- To remove Orbitary, turn off **Start with my PC** if you use it, then uninstall it in Windows Settings > Apps. It asks before it deletes your AI, chats and settings. Installed with `Install.bat`? Delete its folder and the desktop shortcut.
 - One person maintains this in their spare time, so replies can take a few days. Found a problem or have an idea? [Open an issue](../../issues) or see [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License and credits
 
 Orbitary is open source under [GPL-3.0](LICENSE). Copyright 2026 Suyash-Jevaria. You can use it, change it and share it. If you share a copy or your own version, it must stay under GPL-3.0, include the source code and keep the copyright notice.
 
-Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models ([Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) and [Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) versions, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview), [pypdf](https://github.com/py-pdf/pypdf) and [python-build-standalone](https://github.com/astral-sh/python-build-standalone).
+Uses [llama.cpp](https://github.com/ggml-org/llama.cpp), [Qwen](https://github.com/QwenLM) models ([Ora](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) and [Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) versions, Apache 2.0), [pywebview](https://github.com/r0x0r/pywebview), [pypdf](https://github.com/py-pdf/pypdf), [truststore](https://github.com/sethmlarson/truststore), [Inno Setup](https://jrsoftware.org/isinfo.php) and [python-build-standalone](https://github.com/astral-sh/python-build-standalone).

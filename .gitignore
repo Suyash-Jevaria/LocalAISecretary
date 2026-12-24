@@ -14,3 +14,7 @@ runtime/
 # ---- generated ----
 __pycache__/
 *.pyc
+
+# ---- made by tools/make_release.py, and the updater ----
+dist/
+update/

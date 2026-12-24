@@ -6,9 +6,11 @@ and Windows closes every program in the job the moment that handle goes away, wh
 
 Only programs started through subprocess join. Links opened in your normal browser (os.startfile) never do, so your own
 Chrome, Gmail tabs, etc. are never closed."""
+import contextlib
 import ctypes
 import ctypes.wintypes as wt
 import subprocess
+import threading
 
 JOB = None
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -47,6 +49,19 @@ def add(handle):
             config.log("jobs: couldn't add a program, error", ctypes.get_last_error())
 
 
+_outside = threading.local()
+
+
+@contextlib.contextmanager
+def outside():
+    """Programs started in here (on this thread) keep running after Orbitary closes. Only the updater needs that."""
+    _outside.on = True
+    try:
+        yield
+    finally:
+        _outside.on = False
+
+
 def setup():
     """Call once at start. After this, every subprocess.Popen / subprocess.run joins the job."""
     global JOB
@@ -64,5 +79,6 @@ def setup():
 
     def execute_child(self, *a, **k):
         orig(self, *a, **k)
-        add(getattr(self, "_handle", None))
+        if not getattr(_outside, "on", False):
+            add(getattr(self, "_handle", None))
     subprocess.Popen._execute_child = execute_child

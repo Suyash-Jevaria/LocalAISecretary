@@ -15,6 +15,7 @@
  button:hover { border-color:var(--gold); } button:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
  button.go { background:var(--gold); color:#17120b; border-color:var(--gold); } button:disabled { opacity:.45; cursor:default; }
  button.link { border:0; padding:8px; color:var(--mid); font-size:14px; }
+ .pick .warn { color:var(--gold); }
  .btns { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
  .msg { display:flex; gap:12px; align-items:flex-end; text-align:left; max-width:460px; margin:0 auto; }
  .av { width:42px; height:42px; border-radius:50%; background:#3a3350; color:#d8ccff; display:grid; place-items:center; font-size:15px; flex:none; }

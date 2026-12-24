@@ -30,6 +30,7 @@
  .brainbtn { font-size:13px; padding:4px 12px; border-radius:999px; color:var(--mid); background:none; align-self:center; }
  .brainbtn.lit { color:var(--ink); border-color:var(--ink); }
  body.brainfull #pages { display:none; }
+ body.onset .b-mini { display:none; }          /* the small black hole covered buttons in Settings */
  #brainback { display:none; position:fixed; right:0; top:50%; transform:translateY(-50%); z-index:30; writing-mode:vertical-rl; padding:14px 5px;
    border-right:0; border-radius:10px 0 0 10px; font-size:13px; color:var(--mid); background:#0a0c10; }
  body.brainoff #brainback { display:block; } #brainback:hover { color:var(--ink); }
@@ -545,6 +546,7 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
  <h1 id="ttl"><span id="tday">Today</span><span id="tname"></span></h1><span id="tsub"><span id="tdate"></span></span><div class="tabs" id="tabs"></div><span class="sp"></span>
  <span id="tap" hidden></span>
  <button class="pill zero" id="apill" title="Calendar adds and email drafts wait here until you press Approve"><b id="apc"></b><span class="w"> waiting</span><span class="nz"> for approval</span><span class="z">Approve</span></button>
+ <button class="q4 off" id="updtop" hidden></button>
  <button class="q4" id="q4"><span class="dot"></span><span id="tmodel">Qwen4</span></button>
  <button class="brainbtn" id="details" title="The black hole full size, with Qwen4's numbers">Details</button>
  <button class="gear" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
@@ -687,6 +689,8 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
   <div class="sec">Setup</div>
   <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">AI model, Google key and Telegram</div><div class="s">Download or switch the AI, or connect your accounts</div></div><button id="setupbtn">Open Setup</button></div>
   <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">Start with my PC</div><div class="s" id="startups">Opens quietly in the taskbar when you sign in to Windows</div></div><button id="startupbtn">Turn on</button></div>
+  <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t" id="ver">Orbitary</div><div class="s" id="folder"></div></div><button id="folderbtn">Open folder</button></div>
+  <div class="srow" style="--c:var(--gold)"><div class="g"><div class="t">Updates</div><div class="s" id="upds">New versions keep your AI, chats and settings</div></div><button id="updbtn">Check</button></div>
   <div class="sec">Connections</div>
   <div class="srow" style="--c:var(--cal)"><div class="g"><div class="t">Google Calendar &amp; Gmail</div><div class="s" id="gsub"></div></div><button id="google">Google</button></div>
   <div class="srow" style="--c:var(--due)"><div class="g"><div class="t">Canvas</div><div class="s">Read-only: assignments, grades, announcements</div></div><button id="canvas">Canvas</button></div>
@@ -818,7 +822,7 @@ const PCOLOR = {today:"--gold", chat:"--chat", inbox:"--due", habits:"--due", ap
 const PNAME = {chat:"Chat", inbox:"Inbox", habits:"Inbox", approve:"Approve", email:"Email", people:"People", track:"People", research:"Research", solve:"Screen Solve", images:"Images", settings:"Settings"};
 const PTABS = {inbox:[["Found for you", "inbox"], ["Habits", "habits"]], people:[["People", "people"], ["Track", "track"]]}, PARENT = {habits:"inbox", track:"people"};
 function topbar(p) {
-  const top = PARENT[p] || p; document.body.classList.toggle("home", p === "today"); document.body.style.setProperty("--pc", "var(" + PCOLOR[p] + ")");
+  const top = PARENT[p] || p; document.body.classList.toggle("home", p === "today"); document.body.classList.toggle("onset", p === "settings"); document.body.style.setProperty("--pc", "var(" + PCOLOR[p] + ")");
   $("tday").hidden = p !== "today"; $("tname").textContent = PNAME[p] || ""; $("tsub").hidden = p !== "today"; $("details").hidden = p !== "today";
   $("gear").classList.toggle("on", p === "settings"); document.querySelectorAll(".mi[data-p]").forEach(x => x.classList.toggle("on", x.dataset.p === top));
   $("tabs").replaceChildren(...(PTABS[top] || []).map(([n, q]) => { const t = document.createElement("button"); t.className = "tab" + (q === p ? " on" : ""); t.textContent = n; t.onclick = () => go(q); return t; }));
@@ -830,6 +834,22 @@ $("apill").onclick = () => go("approve");
 $("details").onclick = () => brain("full");
 $("q4").onclick = () => qwenOn() || go("settings");
 $("q4on").onclick = () => qwenOn();
+$("folderbtn").onclick = () => post("/api/folder");
+$("updtop").onclick = () => { go("settings"); setTab("Setup"); };
+$("updbtn").onclick = async () => {
+  const s = lastState && lastState.app.update.status;
+  if (s === "available" && !confirm("Update Orbitary now? It closes and opens again by itself, in about a minute. Your AI, chats and settings stay.")) return;
+  $("updbtn").disabled = true; $("upds").textContent = s === "available" ? "Updating. Orbitary closes and opens again by itself" : "Checking";
+  const r = await post("/api/update", {do: s === "available" ? "install" : "check"}); if (r && r.error && !r.status) $("upds").textContent = r.error; refresh();
+};
+function renderApp(st) {            // version, folder, updates, and what the AI runs on
+  const a = st.app, u = a.update, on = u.status === "available";
+  $("ver").textContent = "Orbitary " + a.version; $("folder").textContent = a.folder;
+  $("updtop").hidden = !on; $("updtop").textContent = "Update to " + u.version;
+  $("updbtn").textContent = on ? "Update to " + u.version : "Check"; $("updbtn").disabled = u.status === "installing" || u.status === "checking"; $("updbtn").classList.toggle("main", on);
+  $("upds").textContent = u.status === "newest" ? "You have the newest version" : on ? "Version " + u.version + " is ready. Your AI, chats and settings stay" : u.status === "error" ? u.error
+    : u.status === "installing" ? "Updating. Orbitary closes and opens again by itself" : "New versions keep your AI, chats and settings";
+}
 $("bhside").onchange = () => window.Brain && Brain.setSide($("bhside").value);
 $("bhdetail").onchange = () => window.Brain && Brain.setDetail($("bhdetail").value);
 topbar(page);
@@ -1091,9 +1111,12 @@ function modelChip(m) {             // Qwen4 button in the top bar (loading take
     : m.status === "paused" ? ["Qwen4 paused · Turn on", "--gold", "Paused so the image maker can use the graphics card."]
     : m.status === "error" ? ["Qwen4 error", "--bad", "Error: " + (m.detail || "see logs")]
     : ["Qwen4 off", "--dim", "Off."];
+  const w = m.start, d = m.download;                                  // real progress, so a long first start doesn't look frozen
+  if (w || d) { const x = d || w; c.textContent = d ? d.text : txt.split(" · ")[0] + " · " + w.pct + "%"; $("q4sub").textContent = x.text; btn.title = x.text; btn.style.setProperty("--qc", "var(--due)"); btn.classList.remove("off");
+    $("q4on").hidden = true; qwenPaused = false; bar.classList.toggle("on", !d || d.busy); bar.firstChild.style.width = Math.max(2, x.pct) + "%"; return; }
   c.textContent = txt; btn.style.setProperty("--qc", "var(" + col + ")"); btn.classList.toggle("off", m.status === "paused");
   btn.title = m.status === "paused" ? "Qwen4 is paused for the image maker. Press to turn the image maker off and bring Qwen4 back." : m.detail || "Qwen4 settings";
-  $("q4sub").textContent = sub; $("q4on").hidden = m.status !== "paused"; qwenPaused = m.status === "paused";
+  $("q4sub").textContent = m.status === "ready" && m.on ? sub + " On " + m.on + "." : sub; $("q4on").hidden = m.status !== "paused"; qwenPaused = m.status === "paused";
   bar.classList.toggle("on", m.status === "loading" || (m.status === "ready" && m.warming));
   bar.firstChild.style.width = (m.status === "loading" ? Math.min(95, t / 70 * 100) : 97) + "%";
 }
@@ -1107,8 +1130,8 @@ function qwenOn() {                 // turn the image maker off, which brings Qw
 function renderTop(st) {
   const s = $("status"), m = st.model;
   s.className = m.status === "ready" ? "ready" : "";
-  s.textContent = m.status === "ready" ? (m.warming ? "Qwen4 warming up · first reply is slower" : "Qwen4 ready")
-               : m.status === "loading" ? "Qwen4 loading" : m.status === "paused" ? "Qwen4 paused (image maker on)" : m.status === "error" ? "Error · " + m.detail : "Offline";
+  s.textContent = m.status === "ready" ? (m.warming ? (m.start ? m.start.text : "Qwen4 warming up · first reply is slower") : "Qwen4 ready")
+               : m.download ? m.download.text : m.status === "loading" ? "Qwen4 loading" : m.status === "paused" ? "Qwen4 paused (image maker on)" : m.status === "error" ? "Error · " + m.detail : "Offline";
   const sel = $("think");
   if (!sel.options.length) for (const l of st.reasoning.levels) {
     const o = document.createElement("option"); o.value = l; o.textContent = "Think: " + (st.reasoning.names[l] || l);
@@ -1649,7 +1672,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
       el = document.createElement("div"); el.className = "rj"; el.id = "rj" + j.id;
       for (const c of ["k", "t", "pct", "pt", "ps"]) { const d = document.createElement("div"); d.className = c; el.append(d); }
       el.querySelector(".pt").append(Object.assign(document.createElement("div"), { className: "pf" }));
-      el.onclick = () => window.open("/research/" + j.id, "_blank", "width=980,height=860");
+      el.onclick = () => { go("research"); frameTo("research", "/research/" + j.id); };
       box.append(el);
     }
     const p = Math.max(0, Math.min(100, +j.progress || 0));
@@ -1663,7 +1686,7 @@ function renderResearch(st) {   // a live bar for each research brief being made
   }
 }
 async function refresh() {
-  try { const st = await (await fetch("/api/state")).json(); renderApprovals(st); renderTop(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderResearch(st); return st; }
+  try { const st = await (await fetch("/api/state")).json(); renderApprovals(st); renderTop(st); renderApp(st); renderGoogle(st); renderCanvas(st); renderImage(st); renderMaker(st); renderAutopilot(st); lastState = st; renderSide(st); renderChat(st); renderResearch(st); return st; }
   catch (e) { $("status").className = ""; $("status").textContent = "App not responding"; $("sidest").textContent = "App not responding"; }
 }
 async function post(url, body) {

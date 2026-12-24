@@ -4,7 +4,7 @@ Orbitary is an AI helper for Windows. The AI runs on your own PC. It watches for
 
 **It never changes your calendar or sends anything unless you say yes.**
 
-*This guide is for version 5.0. Since version 4, there is no left menu. Click the small black hole at the top left for Home, or hover it for a menu of every page. Track is a tab in People and Habits is a tab in Inbox. Items marked **New in 3.3** came with that version.*
+*This guide is for version 5.1. Since version 4, there is no left menu. Click the small black hole at the top left for Home, or hover it for a menu of every page. Track is a tab in People and Habits is a tab in Inbox. Items marked **New in 3.3** came with that version.*
 
 **Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Settings](#settings)
 
@@ -14,9 +14,9 @@ Orbitary is an AI helper for Windows. The AI runs on your own PC. It watches for
 
 ### 1. Open it
 
-You need a Windows 10 or 11 PC with an NVIDIA graphics card (6 GB or more). Follow **Install** in the [README](../README.md#install): unzip the download and double-click **Install.bat**. It gets everything the app needs and puts **Orbitary** on your desktop. Then Setup downloads the AI for you: 24 GB for Full, 3.5 GB for Light. With two 6 GB cards, Full uses both.
+You need a Windows 10 or 11 PC, best with an NVIDIA graphics card of 6 GB or more. Follow **Install** in the [README](../README.md#install): download **Orbitary-Setup.exe** and open it. It installs everything the app needs, puts **Orbitary** on your desktop and opens it. Then Setup downloads the AI for you: 24 GB for Full, 3.5 GB for Light. With two 6 GB cards, Full uses both.
 
-Give it a moment. The chip at the top right of the **Today** page says **Loading**, **Warming up** or **Ready**.
+Give it a moment. The chip at the top right shows how far it is, then says **Ready**. The first start takes a few minutes. Later starts are much quicker.
 
 **Minimize** the window to keep it working. **Closing it (✕) turns everything off.**
 
@@ -90,7 +90,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 
 **How to use it:** Type in the app or on Telegram. It is the same conversation. If you ask for a change ("add dinner Friday at 7"), you get an **Approve** card.
 
-**Tip:** Set **Think** to **Low** for everyday use. Go **High** for hard questions. It is slower.
+**Tip:** **Think** starts at **Off**, which is quickest. Pick **Low** for tricky questions and **High** for hard ones. They're slower.
 
 ## Email
 

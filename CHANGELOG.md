@@ -1,5 +1,20 @@
 # What changed
 
+## 5.1
+
+- **One-click install.** Open `Orbitary-Setup.exe` and that's it: no unzipping, no black window. It installs to Documents, adds the shortcuts and opens Orbitary. There's a proper uninstaller too.
+- **Updates in the app.** Orbitary tells you when there's a new version. Press Update, and it's back in about a minute with your AI, chats and settings. If a new version doesn't start, the old one comes back by itself.
+- **Downloads that work and finish.** Windows now checks the websites' certificates, which fixes downloads that failed on new PCs. Big files use several connections, slow ones are opened again, and a lost connection is retried for an hour.
+- **A download survives a restart.** Close Orbitary in the middle and it carries on next time, with its progress bar. If it can't, it says why.
+- **NVIDIA cards with 4 GB.** Full now uses the free part of a small card as a cache, so it writes faster. `Speed test.bat` finds the best setting for yours.
+- **PCs without an NVIDIA card.** Orbitary gets an engine for Intel and AMD graphics, and falls back to the processor.
+- **You see what it runs on.** Settings > AI shows the graphics card in use. Setup says when a card's driver isn't answering, and warns before a big download that won't run well.
+- **The first start shows its progress,** with the time left.
+- **Thinking starts off,** so replies come sooner. Turn it on beside the message box for tricky questions.
+- **The window opens maximized,** and starting Orbitary twice no longer opens a web browser.
+- **Settings shows where Orbitary is,** with an Open folder button.
+- **PDFs work without Chrome.** Edge is used instead.
+
 ## 5.0
 
 - **Runs on one NVIDIA card with 6 GB or more.** It picks its settings for your card. If the AI runs out of graphics memory, it asks for less and tries again.

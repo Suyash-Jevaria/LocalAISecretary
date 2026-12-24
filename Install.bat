@@ -5,6 +5,7 @@ setlocal
 title Orbitary: install
 cd /d "%~dp0"
 set "SYS=%SystemRoot%\System32"
+set "HERE=%~dp0."
 set "PY=%~dp0runtime\python\python.exe"
 set "PYW=%~dp0runtime\python\pythonw.exe"
 set "URL=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
@@ -12,6 +13,9 @@ set "SHA=2f672c11688b2da2978d8cdad544ae6b8260e015a913f0890b57855da0d7a69d"
 set "TGZ=%~dp0runtime\python.tar.gz"
 
 if not exist "Orbitary.pyw" goto unzip
+rem Opened from inside the zip, Windows runs it in its temporary folder and deletes everything later.
+powershell -NoProfile -NonInteractive -Command "$h = (Get-Item -LiteralPath $env:HERE).FullName; $t = (Get-Item -LiteralPath $env:TEMP).FullName.TrimEnd('\') + '\'; if ($h.StartsWith($t, 'OrdinalIgnoreCase')) { exit 7 }"
+if %errorlevel%==7 goto unzip
 if not exist "app\setup.py" goto unzip
 if exist "%PY%" goto packages
 
@@ -60,7 +64,8 @@ exit /b 0
 
 :unzip
 echo.
-echo  Please unzip the whole folder first: right-click the zip, choose "Extract All", then run Install.bat in the new folder.
+echo  Please unzip the whole folder first: right-click the zip, choose "Extract All" and pick your Documents folder.
+echo  Then run Install.bat in the new folder. Easier: use Orbitary-Setup.exe from the same page, it does all of this.
 goto end
 :readonly
 echo.

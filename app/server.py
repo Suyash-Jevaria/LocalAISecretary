@@ -8,7 +8,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import agent, canvas, config, db, google, hotkeys, imagegen, llm, monitor, pages, prompts, recycle, research, telegram, tools, watcher, window
+from . import (agent, canvas, config, db, engine, google, hotkeys, imagegen, llm, monitor, pages, prompts, recycle, research, setup, telegram,
+               tools, update, watcher, window)
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
@@ -50,6 +51,16 @@ def _inbox_count():
         return 0
 
 
+def _download():
+    """The AI download, for the main window: {"pct", "text"} or None."""
+    j = setup.STATE
+    if j["status"] not in ("downloading", "checking", "unpacking", "paused", "error"):
+        return None
+    pct = int(100 * j["done"] / j["total"]) if j["total"] else 0
+    word = {"paused": "paused", "error": "stopped", "checking": "checking", "unpacking": "almost done"}.get(j["status"], "")
+    return {"pct": pct, "text": f"Downloading the AI: {pct}%" + (f", {word}" if word else ""), "busy": j["status"] not in ("paused", "error")}
+
+
 def state():
     jobs = []
     for j in list(agent.JOBS.values()):
@@ -68,7 +79,9 @@ def state():
             "todos": db.notes("todo"), "memories": db.notes("profile"), "notes": db.notes("note"),
             "about": db.kv_get("about", ""),
             "model": {"status": llm.STATE["status"], "detail": llm.STATE["detail"], "warming": llm.STATE["warming"],
-                      "secs": int(time.time() - llm.STATE["started"]) if llm.STATE.get("started") else None},
+                      "secs": int(time.time() - llm.STATE["started"]) if llm.STATE.get("started") else None,
+                      "start": llm.start_progress(), "on": engine.NOW["on"], "download": _download()},
+            "app": {"version": config.VERSION, "folder": config.ROOT, "update": dict(update.STATE)},
             "actions": [{"id": a["id"], "summary": a["summary"], "details": a["details"], "kind": a["kind"],
                          "chat": a["id"] in (db.kv_get("chat_actions", []) or [])}   # made from the chat: Approve there too
                         for a in db.waiting_actions()],
@@ -746,6 +759,16 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, KeyError, TypeError):
                 return self._send(400, {"error": "bad chat"})
             return self._send(200, {"ok": True})
+        if p == "/api/folder":                     # Settings > Open folder
+            if not config.DEMO:
+                os.startfile(config.ROOT)
+            return self._send(200, {"ok": True})
+        if p == "/api/update":                     # Settings > Check for updates / Update
+            try:
+                update.install() if body.get("do") == "install" else update.check()
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(200, dict(update.STATE))
         if p == "/api/quit":
             self._send(200, {"ok": True})
             _quit.set()

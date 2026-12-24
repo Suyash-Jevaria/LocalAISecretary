@@ -31,7 +31,8 @@ def _warm_up():
     if not WARMUP:
         return
     STATE["warming"] = True
-    WARM["running"] = True
+    WARM.update(running=True, read=0, total=0, first=not os.path.isfile(os.path.join(config.KVCACHE, SLOT_FILE)))
+    threading.Thread(target=_watch_reading, daemon=True).start()
     t = time.time()
     done = False
     try:
@@ -54,7 +55,41 @@ def _warm_up():
         slot_save()
 
 
-WARM = {"running": False}
+WARM = {"running": False, "read": 0, "total": 0, "first": False}
+
+
+def _watch_reading():
+    """While the instructions are being read: how far it is, for the progress bar. It only looks, every 2 seconds."""
+    while WARM["running"]:
+        try:
+            with urllib.request.urlopen(config.LLAMA_URL + "/slots", timeout=30) as r:
+                s = next((s for s in json.loads(r.read()) if s.get("id") == SLOTS["warmup"]), {})
+            if s.get("is_processing") and s.get("n_prompt_tokens"):
+                WARM.update(read=int(s.get("n_prompt_tokens_processed") or 0) + int(s.get("n_prompt_tokens_cache") or 0),
+                            total=int(s["n_prompt_tokens"]))
+        except Exception:                               # the bar just stays where it is
+            pass
+        time.sleep(2)
+
+
+def start_progress():
+    """{"pct", "text"} while the AI gets ready, or None. Loading is 25%, reading the instructions is the rest."""
+    now = time.time()
+    if STATE["status"] == "loading":
+        usual = float(config.settings().get("load_seconds") or 90)
+        t = now - (STATE["started"] or now)
+        return {"pct": int(25 * min(0.95, t / usual)), "text": "Loading the AI" + ("" if t < 2 * usual else ". This is taking longer than usual")}
+    if STATE["status"] == "ready" and STATE["warming"]:
+        pct = min(1.0, WARM["read"] / WARM["total"]) if WARM["total"] else 0
+        text = "Reading its instructions"
+        spent = now - (STATE.get("ready_at") or now)
+        if pct > 0.1 and spent > 10:
+            left = spent * (1 - pct) / pct
+            text += f", about {max(1, round(left / 60))} min left" if left > 45 else ", almost done"
+        if WARM["first"]:
+            text += ". Later starts are much quicker"
+        return {"pct": 25 + int(74 * pct), "text": text}
+    return None
 SLOT_FILE = "chat.bin"
 
 
@@ -169,7 +204,8 @@ def start():
             STATE.update(status="error", detail="Qwen4 took too long to load")
             return False
         STATE.update(status="ready", detail="", ready_at=time.time())
-        config.log(f"llama-server ready after {time.time() - STATE['started']:.0f}s")
+        config.save_setting("load_seconds", round(max(5, time.time() - STATE["started"])))
+        config.log(f"llama-server ready after {time.time() - STATE['started']:.0f}s on {engine.NOW['on']}")
         threading.Thread(target=_warm_up, daemon=True).start()
         threading.Thread(target=_watch, args=(STATE["proc"],), daemon=True).start()
         return True

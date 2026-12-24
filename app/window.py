@@ -12,8 +12,12 @@ PROFILE = os.path.join(config.DATA, "window")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+EDGE = [os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe") for v in ("ProgramFiles(x86)", "ProgramFiles")]
+
+
 def chrome():
-    return next((c for c in CHROME if os.path.exists(c)), None)
+    """Chrome, or Edge, which comes with Windows and takes the same options."""
+    return next((c for c in CHROME + EDGE if os.path.exists(c)), None)
 
 
 # One window per kind: opening one that's already open brings it to the front instead of making another.
@@ -33,7 +37,7 @@ def find(title):
     proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
     def cb(hwnd, _):
-        if user32.IsWindowVisible(hwnd) and watcher._title(hwnd) == title and watcher._app(hwnd).lower() == "chrome.exe":
+        if user32.IsWindowVisible(hwnd) and watcher._title(hwnd) == title and watcher._app(hwnd).lower() in ("chrome.exe", "msedge.exe"):
             found.append(hwnd)
         return True
     user32.EnumWindows(proc(cb), 0)
@@ -53,6 +57,10 @@ def focus(hwnd):
 
 def open_app(url, size=None):
     """Show a page. With the app window (below) everything opens inside it; without it, a Chrome window as before."""
+    import time
+    t = time.time()
+    while MAIN["win"] is None and MAIN["starting"] and time.time() - t < 45:       # it's still opening: wait for it
+        time.sleep(0.2)
     if MAIN["win"] is not None:
         return show_in_app(url)
     return _open_chrome(url, size)
@@ -82,7 +90,7 @@ def _open_chrome(url, size=None):
 def print_pdf(url, out_path, timeout=90):
     exe = chrome()
     if not exe:
-        raise RuntimeError("Chrome not found")
+        raise RuntimeError("Saving a PDF needs Chrome or Edge")
     with tempfile.TemporaryDirectory(prefix="orbitary-pdf-") as prof:
         subprocess.run([exe, "--headless=new", "--disable-gpu", f"--user-data-dir={prof}", "--no-first-run",
                         "--no-pdf-header-footer", "--virtual-time-budget=4000", f"--print-to-pdf={out_path}", url],
@@ -96,7 +104,7 @@ def print_pdf(url, out_path, timeout=90):
 # A real window in Orbitary's own process (Windows' built-in Edge engine, through pywebview), instead of a separate
 # Chrome window. Hotkey results (Explain, Define, Research, Screen Solve) open inside it. Closing it with X turns
 # the whole Orbitary off (Qwen4, Autopilot, hotkeys, Telegram, everything it started), the same as Turn off.
-MAIN = {"win": None, "hwnd": None, "quitting": False}
+MAIN = {"win": None, "hwnd": None, "quitting": False, "starting": False}
 APP_ID = "Orbitary.App"          # the taskbar groups the window (and a pin of it) under this id
 
 
@@ -306,7 +314,7 @@ def run_main(url, hidden=False, minimized=False):
     # Qwen4 fills both graphics cards: draw the window on the CPU (GPU drawing flashed black in Chrome before).
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu --disable-gpu-compositing")
     width, height = _open_size()
-    w = webview.create_window("Orbitary", url, width=width, height=height, min_size=(min(900, width), min(600, height)), hidden=hidden, minimized=minimized,
+    w = webview.create_window("Orbitary", url, width=width, height=height, min_size=(min(900, width), min(600, height)), hidden=hidden, minimized=minimized, maximized=not (hidden or minimized),
                               background_color="#0e1116", text_select=True)
     MAIN["win"] = w
 
@@ -329,7 +337,7 @@ def run_main(url, hidden=False, minimized=False):
     w.events.closing += closing
     w.events.shown += shown
     webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(config.DATA, "webview"))
-    MAIN["win"] = None
+    MAIN.update(win=None, starting=False)
 
 
 def close_main():

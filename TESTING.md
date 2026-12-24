@@ -79,6 +79,13 @@ Tick each box as you go. Voice is not built yet, so it isn't here.
 - [ ] A calendar event 1 hour away gets a reminder before it starts.
 - [ ] Between 11 PM and 8 AM, messages wait until 8 AM (except your own reminders).
 
-## 12. Automatic checks (run in PowerShell in the Orbitary folder)
+## 12. Install and update
+- [ ] `Orbitary-Setup.exe` on a PC without Orbitary: opens by itself, maximized, and no web browser appears.
+- [ ] Close Orbitary in the middle of the AI download and open it again: the download carries on, with its bar.
+- [ ] `Orbitary-Setup.exe` on a PC with an older version: chats, settings and the AI are still there.
+- [ ] Settings > Setup shows the folder, and Open folder opens it.
+
+## 13. Automatic checks (run in PowerShell in the Orbitary folder)
+- [ ] `py -X utf8 tests\setup_test.py`: all good. Setup, downloads, graphics cards and updates.
 - [ ] `py tests\safety.py`: 11/11 pass. These check that the calendar and email lock holds.
 - [ ] `py tests\smoke.py`: everything passes, and your real conversation is untouched afterwards.
